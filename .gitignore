@@ -36,3 +36,7 @@ __pycache__/
 
 .fastcat-dependencies.sha256
 backups/
+
+# Swift Package build and Xcode workspace caches
+sdk/**/.build/
+sdk/**/.swiftpm/

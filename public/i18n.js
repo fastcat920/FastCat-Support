@@ -625,6 +625,7 @@ export const english = {
   客服会在这里回复你: "Support will reply here",
   "输入你的问题…": "Type your question…",
   "下载 Flutter SDK 与示例": "Download Flutter SDK & examples",
+  "下载原生 iOS Swift SDK 与示例": "Download native iOS Swift SDK & examples",
   "打开实际嵌入演示 ↗": "Open live embed demo ↗",
   "保存后即可复制接入代码；新平台默认停用。":
     "Save to get integration code. New channels are disabled by default.",

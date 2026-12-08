@@ -149,6 +149,7 @@ OpenAPI 支持 JSON/YAML 输入、文档内 `$ref`、常用数组/对象查询�
 后台「接入平台」提供网页端、Flutter / Dart SDK、Telegram 客服话题。
 
 - 网页端：复制脚本嵌入代码；跨站嵌入前配置完整来源 origin。平台可独立停用并设置标题。
+- 原生 iOS / Swift：后台 SDK 安装页下载，或查看 [Swift SDK 接入文档](sdk/fastcat_support_swift/README.md)。封装 SwiftUI 聊天、附件、已读、SSE、APNs 设备登记及诊断／修复授权，复用网页与 Flutter 的 Key 和后端。
 - Flutter / Dart：后台下载包，或查看 [SDK README](sdk/fastcat_support/README.md)。公开 appKey 区分接入配置，访客 token 单独鉴权；原生客户端无需 Origin，Flutter Web 需配置来源。
 - Telegram：访客仍从网页或客户端咨询，转人工后向指定超级群创建话题；客服在话题内直接回复文字/文件，原会话实时接收。不会提供用户私聊 Bot 联系客服入口。
 
