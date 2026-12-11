@@ -1,5 +1,10 @@
 // UI text only. Customer messages, code, and input values are preserved.
 export const english = {
+  "发送失败，点击重试": "Send failed. Tap to retry",
+  移除待发记录: "Remove pending message",
+  "上次发送状态待确认，点击重试":
+    "Previous send status is unknown. Tap to retry",
+
   "GitHub 代码来源": "GitHub code sources",
   "＋ 添加 GitHub 来源": "＋ Add GitHub source",
   "添加 GitHub 代码来源": "Add GitHub code source",

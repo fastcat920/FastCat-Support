@@ -38,7 +38,7 @@ export function createOutbox({
     delay = 1000;
   const list = async () =>
     (await store("readonly", (s) => s.getAll()))
-      .filter((r) => r.owner === owner)
+      .filter((r) => r.owner === owner && !r.localDirect)
       .sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
   async function notify() {
     if (!closed) onChange(await list());
@@ -168,4 +168,38 @@ export function bindOutbox(root, outbox) {
     .forEach(
       (b) => (b.onclick = () => outbox.discard(b.dataset.outboxDiscard)),
     );
+}
+
+export function createDirectPersistence(owner) {
+  return {
+    async load() {
+      return (await store("readonly", (s) => s.getAll())).filter(
+        (r) => r.owner === owner && r.localDirect,
+      );
+    },
+    async save(record) {
+      const rows = (await store("readonly", (s) => s.getAll())).filter(
+        (r) => r.owner === owner && r.id !== record.id,
+      );
+      if (
+        rows.length >= 100 ||
+        rows.reduce((n, r) => n + (r.file?.size || 0), 0) +
+          (record.file?.size || 0) >
+          32 * 1024 * 1024
+      )
+        throw Error("待发记录已满，请先处理已有消息");
+      const { active, ...value } = record;
+      await store("readwrite", (s) =>
+        s.put({
+          ...value,
+          owner,
+          localDirect: true,
+          key: owner + "|" + record.id,
+        }),
+      );
+    },
+    async remove(id) {
+      await store("readwrite", (s) => s.delete(owner + "|" + id));
+    },
+  };
 }

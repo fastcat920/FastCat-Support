@@ -1,3 +1,4 @@
+import { randomId } from "./ids.js";
 import { localizedError } from "./error-message.js";
 export function createMediaUI({ E, modal, getSession = () => null }) {
   const urls = new Map();
@@ -38,7 +39,7 @@ export function createMediaUI({ E, modal, getSession = () => null }) {
     if (!root) return;
     for (const img of root.querySelectorAll("[data-image]")) {
       const id = img.dataset.image;
-      if (!getSession()) img.src = endpoint(id);
+      if (!getSession()) img.src = urls.get(id) || endpoint(id);
       else {
         if (!urls.has(id))
           urls.set(
@@ -134,5 +135,21 @@ export function createMediaUI({ E, modal, getSession = () => null }) {
       });
     urls.clear();
   }
-  return { render, bind, clear };
+  function localPreview(blob) {
+    const key = "local:" + randomId();
+    const url = URL.createObjectURL(blob);
+    urls.set(key, url);
+    return url;
+  }
+  function seed(id, blob) {
+    if (!urls.has(id)) urls.set(id, URL.createObjectURL(blob));
+  }
+  function releaseLocal(url) {
+    for (const [key, value] of urls)
+      if (key.startsWith("local:") && value === url) {
+        urls.delete(key);
+        URL.revokeObjectURL(url);
+      }
+  }
+  return { render, bind, clear, seed, localPreview, releaseLocal };
 }

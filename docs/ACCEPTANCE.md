@@ -359,3 +359,9 @@ B03 智能体主动调用工作流、B05 业务动作、Skills、向量检索等
 0.8.0 协议参考：[Telegram Bot API](https://core.telegram.org/bots/api)、[Bot 群消息接收规则](https://core.telegram.org/bots/faq#what-messages-will-my-bot-get)、[Dart 官方 http 包](https://pub.dev/packages/http)。
 
 0.9.0 协议参考：[OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)、[Anthropic Tool Definitions](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools)。
+
+## 客服网页发送回显连续性
+
+客服文字与图片先显示本地气泡，发送成功后等待同 clientId 的正式记录，再原位替换。图片保留本地预览，正式回显后沿用 Blob 缓存；失败在原位置重试，保留同一 clientId。待发记录按客服账号保存在 IndexedDB，恢复时未知结果不自动重发，需主动重试；旧队列不重复派发新本地记录。刷新与账号切换继续验证权限。此变更不涉及用户 SDK 或服务端消息分配。
+
+验证覆盖延迟回显、早于 HTTP 响应的回显、失败重试、账号隔离、图片恢复和待发记录移除；未宣称完成浏览器视觉验收。

@@ -1,10 +1,16 @@
+import { createDirectMessages } from "./direct-messages.js";
 import { openAssistance } from "./assistance.js";
 import { withMessageDays } from "./message-days.js";
 import { receiptMarkup } from "./message-status.js";
 import { nextConversation } from "./inbox-selection.js";
 import { bindComposer } from "./chat-controls.js";
 import { renderMessage, bindMessageActions } from "./message-renderer.js";
-import { createOutbox, outboxHTML, bindOutbox } from "./outbox.js";
+import {
+  createOutbox,
+  outboxHTML,
+  bindOutbox,
+  createDirectPersistence,
+} from "./outbox.js";
 import { createMediaUI } from "./media.js";
 export function createInboxUI({
   api,
@@ -18,6 +24,8 @@ export function createInboxUI({
   navigate,
 }) {
   const media = createMediaUI({ E, modal });
+  const localPreviews = new Map();
+  let direct;
   const uploadIds = new Map();
   const priorityNames = {
       low: "低",
@@ -93,49 +101,66 @@ export function createInboxUI({
     const me = getMe();
     if (state.userId !== me.id || state.userRole !== me.role) {
       outbox?.close();
+      direct?.close();
+      localPreviews.clear();
       const ownerId = me.id;
+      const sendStaff = async (r) => {
+        if (r.internal) throw Error("内部备注功能已移除，请移除这条旧待发记录");
+        let response;
+        if (r.file) {
+          response = await fetch(
+            "/api/conversations/" + r.conversationId + "/attachments",
+            {
+              method: "POST",
+              headers: {
+                "X-Expected-User": ownerId,
+                "X-Filename": encodeURIComponent(r.filename),
+                "X-Client-Id": r.id,
+              },
+              body: r.file,
+            },
+          );
+        } else {
+          response = await fetch(
+            "/api/conversations/" + r.conversationId + "/messages",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Expected-User": ownerId,
+              },
+              body: JSON.stringify({
+                body: r.body,
+                clientId: r.id,
+              }),
+            },
+          );
+        }
+        if (!response.ok) {
+          const d = await response.json();
+          throw Object.assign(Error(d.error), { status: response.status });
+        }
+        refresh();
+      };
+      direct = createDirectMessages({
+        persistence: createDirectPersistence("staff:" + ownerId),
+        onError: (error) => toast(error.message),
+        send: sendStaff,
+        canSend: () => getMe()?.id === ownerId,
+        onChange: () => paintDirect(),
+        onConfirmed: (record, message) => {
+          if (record.file && message.attachment) {
+            media.seed(message.attachment.id, record.file);
+            const preview = localPreviews.get(record.id);
+            if (preview) media.releaseLocal(preview);
+            localPreviews.delete(record.id);
+          }
+        },
+      });
       outbox = createOutbox({
         owner: "staff:" + ownerId,
         canSend: () => getMe()?.id === ownerId,
-        send: async (r) => {
-          if (r.internal)
-            throw Error("内部备注功能已移除，请移除这条旧待发记录");
-          let response;
-          if (r.file) {
-            response = await fetch(
-              "/api/conversations/" + r.conversationId + "/attachments",
-              {
-                method: "POST",
-                headers: {
-                  "X-Expected-User": ownerId,
-                  "X-Filename": encodeURIComponent(r.filename),
-                  "X-Client-Id": r.id,
-                },
-                body: r.file,
-              },
-            );
-          } else {
-            response = await fetch(
-              "/api/conversations/" + r.conversationId + "/messages",
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "X-Expected-User": ownerId,
-                },
-                body: JSON.stringify({
-                  body: r.body,
-                  clientId: r.id,
-                }),
-              },
-            );
-          }
-          if (!response.ok) {
-            const d = await response.json();
-            throw Object.assign(Error(d.error), { status: response.status });
-          }
-          refresh();
-        },
+        send: sendStaff,
         onChange: (rows) => {
           pending = rows;
           paintPending();
@@ -543,11 +568,13 @@ export function createInboxUI({
         if (!file || uploading.has(id)) return;
         if (!file.size || file.size > 8 * 1024 * 1024)
           throw Error("请选择不超过 8 MB 的非空文件");
-        await outbox.enqueue({
+        direct.enqueue({
           conversationId: id,
           file,
           filename: file.name,
         });
+        const thread = document.querySelector("#messages");
+        if (thread) thread.scrollTop = thread.scrollHeight;
         event.target.value = "";
       });
       const textarea = document.querySelector("#reply");
@@ -561,11 +588,12 @@ export function createInboxUI({
         if (!text) return;
         sending.add(id);
         try {
-          await outbox.enqueue({
+          direct.enqueue({
             conversationId: id,
             body: text,
-            direct: true,
           });
+          const thread = document.querySelector("#messages");
+          if (thread) thread.scrollTop = thread.scrollHeight;
           drafts.delete(id);
           if (state.active === id) {
             form.body.value = "";
@@ -680,6 +708,7 @@ export function createInboxUI({
       (item) => item.id === c.id,
     );
     paintPending();
+    direct?.reconcile(data.messages, c.id);
     const threadKey = JSON.stringify([data.messages, data.receipts]);
     if (threadKey !== state.threadKey) {
       const el = document.querySelector("#messages"),
@@ -704,6 +733,7 @@ export function createInboxUI({
       });
       if (atBottom) el.scrollTop = el.scrollHeight;
     }
+    paintDirect();
     acknowledgeThread(data);
     const automation = data.automation || {},
       banner = document.querySelector("#automation-banner");
@@ -947,6 +977,49 @@ export function createInboxUI({
     el.innerHTML = outboxHTML(rows, E);
     bindOutbox(el, outbox);
   }
+  function paintDirect() {
+    const el = document.querySelector("#messages");
+    if (!el || !direct) return;
+    el.querySelectorAll("[data-staff-direct]").forEach((n) => n.remove());
+    const all = direct.list();
+    const ids = new Set(all.map((r) => r.id));
+    for (const [id, url] of localPreviews)
+      if (!ids.has(id)) {
+        media.releaseLocal(url);
+        localPreviews.delete(id);
+      }
+    const rows = all.filter((r) => r.conversationId === state.active);
+    if (rows.length) el.querySelector(".thread-welcome")?.remove();
+    for (const r of rows) {
+      const node = document.createElement("div");
+      node.className = "message agent";
+      node.dataset.staffDirect = r.id;
+      let content = E(r.body || r.filename || "");
+      if (r.file?.type.startsWith("image/")) {
+        if (!localPreviews.has(r.id))
+          localPreviews.set(r.id, media.localPreview(r.file));
+        content = `<img src="${E(localPreviews.get(r.id))}" alt="${E(r.filename)}" style="max-width:240px;max-height:280px">`;
+      }
+      node.innerHTML = `<div class="bubble">${content}</div><div class="small">${new Date(r.created).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} · ${r.state === "failed" ? '<button type="button" data-retry-direct>发送失败，点击重试</button><button type="button" data-discard-direct>移除待发记录</button>' : r.state === "sent" ? "已发送" : "发送中…"}</div>`;
+      node
+        .querySelector("[data-retry-direct]")
+        ?.addEventListener("click", () => direct.retry(r.id));
+      node
+        .querySelector("[data-discard-direct]")
+        ?.addEventListener("click", () => direct.discard(r.id));
+      const image = node.querySelector("img");
+      if (image) {
+        image.style.cursor = "zoom-in";
+        image.onclick = () =>
+          modal(
+            "图片预览",
+            `<img src="${E(image.src)}" alt="${E(r.filename)}" style="display:block;margin:auto;max-width:100%;max-height:75vh;object-fit:contain">`,
+            "关闭",
+          );
+      }
+      el.append(node);
+    }
+  }
   const acknowledgements = new Map();
   async function acknowledgeThread(data) {
     if (!data?.receipts || !state.active || !getMe()) return;
@@ -998,6 +1071,9 @@ export function createInboxUI({
     open,
     close() {
       outbox?.close();
+      direct?.close();
+      localPreviews.clear();
+      media.clear();
       pending = [];
       acknowledgements.clear();
     },

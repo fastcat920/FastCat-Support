@@ -1,4 +1,4 @@
-const CACHE = "fastcat-shell-v033-local-message-days-1";
+const CACHE = "fastcat-shell-v034-staff-direct-messages-1";
 const FILES = [
   "/assistance.js",
   "/configuration-cache.js",
@@ -35,6 +35,8 @@ const FILES = [
   "/media.js",
   "/icons.js",
   "/outbox.js",
+  "/direct-messages.js",
+  "/github-knowledge.js",
   "/providers.js",
   "/model-catalog.js",
   "/model-picker.js",
