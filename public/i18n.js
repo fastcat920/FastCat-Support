@@ -1,5 +1,22 @@
 // UI text only. Customer messages, code, and input values are preserved.
 export const english = {
+  "GitHub 代码来源": "GitHub code sources",
+  "＋ 添加 GitHub 来源": "＋ Add GitHub source",
+  "添加 GitHub 代码来源": "Add GitHub code source",
+  刷新状态: "Refresh status",
+  预览变更并同步: "Preview changes and sync",
+  文件与待审核说明: "Files and draft reviews",
+  更新凭据: "Update credentials",
+  移除来源: "Remove source",
+  来源名称: "Source name",
+  "GitHub 仓库地址": "GitHub repository URL",
+  "分支、标签或 commit": "Branch, tag or commit",
+  审核功能说明: "Review feature documentation",
+  根据源码生成说明草稿: "Generate a draft from source",
+  审核通过并发布: "Approve and publish",
+  确认撤下知识: "Confirm removal from knowledge",
+  查看带行号源码: "View source with line numbers",
+
   "30 天内保持登录": "Keep me signed in for 30 days",
   "账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。":
     "Your browser can save and autofill your credentials. Do not stay signed in on shared devices.",

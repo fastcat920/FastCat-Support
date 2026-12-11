@@ -1,3 +1,4 @@
+import { createGithubKnowledge } from "./lib/github-knowledge.mjs";
 import { createPushSettings } from "./lib/push-settings.mjs";
 import { createOperations } from "./lib/operations.mjs";
 import {
@@ -364,6 +365,12 @@ service = createService({
   knowledgeLookup: (q, c, l, options) => retrieval.lookup(q, c, l, options),
 });
 const knowledgeJobs = createKnowledgeJobs({ db, indexKnowledge, broadcast });
+const githubKnowledge = createGithubKnowledge({
+  db,
+  indexKnowledge,
+  providers,
+  keyPath: (process.env.DB_PATH || resolve(root, "data/support.db")) + ".key",
+});
 telegram = createTelegram({
   db,
   broadcast,
@@ -783,6 +790,7 @@ const server = http.createServer(async (req, res) => {
       )
         return;
       for (const integration of [
+        githubKnowledge,
         pushSettings,
         assistance,
         channels,

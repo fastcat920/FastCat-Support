@@ -1,3 +1,4 @@
+import { createGithubKnowledgeUI } from "./github-knowledge.js";
 import { assistantNavigation } from "./assistant-navigation.js";
 import { createRetrievalUI } from "./retrieval.js";
 import { createKnowledgeJobsUI } from "./knowledge-jobs.js";
@@ -15,6 +16,7 @@ export function createFeatureUI({
   isActive,
   isAdmin = () => true,
 }) {
+  const githubKnowledgeUI = createGithubKnowledgeUI({ api, E, modal, toast });
   let refreshRetrievalStatus = () => {};
   const retrievalUI = createRetrievalUI({
     api,
@@ -138,7 +140,7 @@ export function createFeatureUI({
       if (location.hash !== hash) history.pushState(null, "", hash);
     };
     document.querySelector("#view").innerHTML =
-      `<div class="content feature-content"><div class="knowledge-layout"><aside class="collection-panel"><div class="panel-head"><span class="section-label">知识库</span><button class="quiet" id="new-collection" aria-label="创建知识库">＋</button></div>${collections.map((c) => `<button class="collection-item ${c.id === state.collection ? "active" : ""}" data-collection="${c.id}"><span class="icon">▧</span><span>${E(c.name)}</span><span class="count">${c.documentCount}</span></button>`).join("")}</aside><section class="panel knowledge-main"><div class="knowledge-primary-action"><button class="primary" id="new-document">＋ 添加知识</button></div><div class="panel-head"><div><h2>${E(selected.name)}</h2><p class="small">${E(selected.description || "")} · ${selected.chunkCount} 个分块</p></div><div class="row"><button id="retrieval-test">检索测试</button>${isAdmin() ? '<button id="retrieval-config">检索配置</button><button id="embedding-jobs">向量索引</button><button id="website-sources">网站采集与同步</button>' : ""}${state.collection !== "default" ? '<button class="quiet danger" id="delete-collection">删除知识库</button>' : ""}</div></div><div class="toolbar"><input id="knowledge-filter" aria-label="搜索知识" placeholder="搜索知识名称或说明…" value="${E(state.query)}"><span class="small">${selected.documentCount} 个知识来源</span></div><div id="knowledge-table"></div></section></div></div>`;
+      `<div class="content feature-content"><div class="knowledge-layout"><aside class="collection-panel"><div class="panel-head"><span class="section-label">知识库</span><button class="quiet" id="new-collection" aria-label="创建知识库">＋</button></div>${collections.map((c) => `<button class="collection-item ${c.id === state.collection ? "active" : ""}" data-collection="${c.id}"><span class="icon">▧</span><span>${E(c.name)}</span><span class="count">${c.documentCount}</span></button>`).join("")}</aside><section class="panel knowledge-main"><div class="knowledge-primary-action"><button class="primary" id="new-document">＋ 添加知识</button></div><div class="panel-head"><div><h2>${E(selected.name)}</h2><p class="small">${E(selected.description || "")} · ${selected.chunkCount} 个分块</p></div><div class="row"><button id="retrieval-test">检索测试</button>${isAdmin() ? '<button id="retrieval-config">检索配置</button><button id="embedding-jobs">向量索引</button><button id="website-sources">网站采集与同步</button><button id="github-sources">GitHub 代码来源</button>' : ""}${state.collection !== "default" ? '<button class="quiet danger" id="delete-collection">删除知识库</button>' : ""}</div></div><div class="toolbar"><input id="knowledge-filter" aria-label="搜索知识" placeholder="搜索知识名称或说明…" value="${E(state.query)}"><span class="small">${selected.documentCount} 个知识来源</span></div><div id="knowledge-table"></div></section></div></div>`;
     document.querySelector("#retrieval-config")?.addEventListener(
       "click",
       safe(() => retrievalUI.configure(selected)),
@@ -356,6 +358,10 @@ export function createFeatureUI({
           await render("knowledge");
         },
       );
+    document.querySelector("#github-sources")?.addEventListener(
+      "click",
+      safe(() => githubKnowledgeUI.open(state.collection)),
+    );
     document.querySelector("#website-sources")?.addEventListener(
       "click",
       safe(() => knowledgeJobsUI.open(state.collection)),
