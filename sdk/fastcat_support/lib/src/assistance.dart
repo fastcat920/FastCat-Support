@@ -1,3 +1,4 @@
+import 'assistance_progress.dart';
 import 'strings.dart';
 import 'repairs.dart';
 import 'dart:async';
@@ -40,6 +41,8 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
   Map<String, dynamic>? _state;
   String? _deviceId, _error;
   bool _polling = false, _busy = false, _foreground = true;
+  bool _scopeBusy = false;
+  final _permissionRevision = ValueNotifier<int>(0);
   bool _autoProcessing = false;
   final Set<String> _attemptedRequests = {};
   bool get _scoped =>
@@ -60,6 +63,7 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
 
   void _takeState(Map<String, dynamic> state) {
     _state = state;
+    _permissionRevision.value++;
     widget.onActivity?.call(state);
     if (state.containsKey('consents')) {
       widget.client.activeConsentIds.clear();
@@ -74,6 +78,9 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
 
   Future<void> _scopeAction(String scope, bool grant,
       {bool decline = false}) async {
+    if (_scopeBusy) return;
+    setState(() => _scopeBusy = true);
+    _permissionRevision.value++;
     final client = widget.client;
     if (!grant && !decline) {
       final old = _grant(scope);
@@ -97,6 +104,11 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
     } catch (e) {
       if (mounted && client == widget.client)
         setState(() => _error = e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _scopeBusy = false);
+        _permissionRevision.value++;
+      }
     }
   }
 
@@ -139,8 +151,12 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
       }[operation] ??
       operation;
   bool _needsConsent(String scope) =>
-      (_state?[scope == 'query' ? 'requests' : 'repairs'] as List? ?? [])
-          .any((r) => r['status'] == 'pending' && !_authorized(r, scope));
+      (_state?[scope == 'query' ? 'requests' : 'repairs'] as List? ?? []).any(
+          (r) =>
+              r['status'] == 'pending' &&
+              (r['expires'] is! num ||
+                  r['expires'] > DateTime.now().millisecondsSinceEpoch) &&
+              !_authorized(r, scope));
   Widget _scopeDetails(String scope, {required bool granted}) {
     final query = scope == 'query', g = _grant(scope);
     final List capabilities;
@@ -204,8 +220,9 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
   Future<void> _manage() => showDialog<void>(
       context: context,
       useRootNavigator: false,
-      builder: (dialog) => StatefulBuilder(
-          builder: (context, refresh) => AlertDialog(
+      builder: (dialog) => ValueListenableBuilder<int>(
+          valueListenable: _permissionRevision,
+          builder: (context, _, child) => AlertDialog(
                   title: Text(t('授权管理', 'Manage permissions')),
                   content: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -217,13 +234,17 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                             for (final scope in ['query', 'operation']) ...[
-                              if (_grant(scope) != null) ...[
+                              if (_grant(scope) != null &&
+                                  (_grant(scope)?['expires'] ?? 0) >
+                                      DateTime.now()
+                                          .millisecondsSinceEpoch) ...[
                                 _scopeDetails(scope, granted: true),
                                 TextButton(
-                                    onPressed: () async {
-                                      await _scopeAction(scope, false);
-                                      if (dialog.mounted) refresh(() {});
-                                    },
+                                    onPressed: _scopeBusy
+                                        ? null
+                                        : () async {
+                                            await _scopeAction(scope, false);
+                                          },
                                     child: Text(scope == 'query'
                                         ? t('撤回查询授权', 'Revoke query access')
                                         : t('撤回操作授权', 'Revoke repair access'))),
@@ -266,10 +287,13 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
                     onPressed: () => _showScopeDetails(scope),
                     child: Text(t('查看范围', 'View scope'))),
                 TextButton(
-                    onPressed: () => _scopeAction(scope, false, decline: true),
+                    onPressed: _scopeBusy
+                        ? null
+                        : () => _scopeAction(scope, false, decline: true),
                     child: Text(t('暂不授权', 'Not now'))),
                 FilledButton(
-                    onPressed: () => _scopeAction(scope, true),
+                    onPressed:
+                        _scopeBusy ? null : () => _scopeAction(scope, true),
                     child: Text(_grant(scope) == null
                         ? (query
                             ? t('允许查询', 'Allow queries')
@@ -319,9 +343,10 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
             ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 160),
                 child: SingleChildScrollView(
-                    child: _needsConsent('query')
-                        ? _consentCard('query')
-                        : _consentCard('operation'))),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (_needsConsent('query')) _consentCard('query'),
+                  if (_needsConsent('operation')) _consentCard('operation'),
+                ]))),
           if (_error != null)
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -382,6 +407,7 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _active?.cancel();
+    _permissionRevision.dispose();
     super.dispose();
   }
 
@@ -789,5 +815,58 @@ class FastCatAssistanceActivity extends StatelessWidget {
                     child: Text(details, style: const TextStyle(fontSize: 12)))
               ],
             )));
+  }
+}
+
+/// One conversation entry, updated in place as individual tasks progress.
+class FastCatAssistanceSummary extends StatelessWidget {
+  final List activities;
+  final bool english;
+  const FastCatAssistanceSummary(
+      {super.key, required this.activities, this.english = false});
+  @override
+  Widget build(BuildContext context) {
+    String t(String zh, String en) => english ? en : zh;
+    final ended = activities
+        .where((r) =>
+            FastCatAssistanceProgress.ended(r['status'] as String? ?? ''))
+        .length;
+    final running = activities.where((r) => r['status'] == 'running').length;
+    final waiting = activities.where((r) => r['status'] == 'pending').length;
+    final attention = activities
+        .where((r) => ['failed', 'unknown'].contains(r['status']))
+        .length;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        key: const PageStorageKey('assistance:summary'),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+        dense: true,
+        leading: running > 0
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.fact_check_outlined, size: 18),
+        title: Text(
+            '${t('诊断与修复', 'Diagnostics and repairs')} · ${t('已结束', 'Finished')} $ended/${activities.length}',
+            style: const TextStyle(fontSize: 12)),
+        subtitle: Text(
+            [
+              if (running > 0) '${t('处理中', 'Running')} $running',
+              if (waiting > 0) '${t('等待处理', 'Queued')} $waiting',
+              if (attention > 0) '${t('需关注', 'Needs attention')} $attention',
+              t('展开查看各项结果', 'Expand to view individual results')
+            ].join(' · '),
+            style: const TextStyle(fontSize: 11)),
+        children: [
+          for (final row in activities)
+            FastCatAssistanceActivity(
+                key: ValueKey(row['progressKey']),
+                activity: row as Map,
+                english: english)
+        ],
+      ),
+    );
   }
 }

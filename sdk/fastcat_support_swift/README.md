@@ -1,4 +1,4 @@
-# FastCat Support Swift SDK 0.1.0
+# FastCat Support Swift SDK 0.1.2
 
 原生 SwiftUI 聊天界面和访客 API 封装。最低 iOS 15、Swift 5.9；不需要 Flutter 引擎、WebView 或第三方库。macOS 可编译和测试协议层，聊天 UI 仅用于 iOS。
 
@@ -32,7 +32,8 @@ UIKit 页面可用 `UIHostingController(rootView: FastCatChatView(support: suppo
 - 自己发送、对方新回复、重新打开会话和 AI 思考／草稿变化时显示最新消息。无变化刷新、已读更新和普通手动滚动不触发跟随。
 - 附件选完直接发送；失败保留同一 clientId 重试。图片直接显示、点击居中缩放预览，图片预览不提供下载按钮。普通附件可用系统分享菜单打开。
 - 六列表情面板；选中表情后输入框恢复光标并弹出键盘。回车发送并处理中文输入法选词。系统照片和文件选择器。
-- 查询／操作分开授权，30 分钟有效，可撤回；未请求且未授权时隐藏授权管理。授权说明列出客户端实际声明的能力。
+- 查询／操作分开授权，30 分钟有效，可撤回；待授权时直接显示“查看范围／暂不授权／允许”按钮。授权后顶部仅显示状态摘要和“管理”，详情及撤回位于独立管理窗口。未请求且未授权时隐藏管理；扩展范围需要再次同意，已授权详情使用实际授予的范围。
+- 诊断／修复任务合并为时间线中的一张进度卡，按任务 ID 原地更新；摘要显示已结束、处理中、等待和需关注，展开查看各任务结果与复查状态。任务完成数包含失败等终态，不能当成成功数。活动卡不重复展示授权；任务上传和授权校验仍独立，AI 文字回复由后端控制。
 
 原生系统字体、系统选择器和无障碍排版会遵循 iOS；采用相同的布局及交互规则，不承诺与 Flutter 跨渲染引擎逐像素相同。
 
@@ -125,6 +126,6 @@ swift test
 xcodebuild -scheme FastCatSupport -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/FastCatSwiftBuild build CODE_SIGNING_ALLOWED=NO
 ```
 
-从服务仓库根目录运行 `node scripts/test-swift-sdk.mjs` 可自动创建临时数据库、初始化后端并运行全部 11 项测试；不会访问生产数据库。重新打包下载文件使用 `node scripts/package-swift-sdk.mjs`。
+从服务仓库根目录运行 `node scripts/test-swift-sdk.mjs` 可自动创建临时数据库、初始化后端并运行全部 13 项测试；不会访问生产数据库。重新打包下载文件使用 `node scripts/package-swift-sdk.mjs`。
 
 协议测试覆盖分页补齐、重试幂等、接收／思考滚动、可见已读、无授权不执行、修复结果断线补传和只读恢复、账户隔离、本地日期、双语错误。iOS 编译及模拟器浅／深色检查不替代真机 APNs、宿主内核／代理适配及网络故障下的端到端验收。

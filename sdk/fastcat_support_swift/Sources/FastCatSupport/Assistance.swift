@@ -60,7 +60,9 @@ import Foundation
       ])
   }
   public func setConsent(scope: String, grant: Bool, decline: Bool = false) async {
-    guard ["query", "operation"].contains(scope) else { return }
+    guard ["query", "operation"].contains(scope), !consentBusy else { return }
+    consentBusy = true
+    defer { consentBusy = false }
     do {
       if !grant {
         assistanceState["consents"] = .object(
@@ -90,11 +92,13 @@ import Foundation
       diagnosticResults.removeValue(forKey: id)
     }
   }
-  public func consentDescription(scope: String) -> String {
+  public func consentDescription(scope: String, granted: Bool = false) -> String {
     let device = assistanceState.object("device")
+    let grant = assistanceState.object("consents").object(scope)
     let capabilities =
-      device[scope == "query" ? "capabilities" : "repairCapabilities"]?.array.compactMap(\.string)
-      ?? []
+      (granted
+      ? grant["capabilities"] : device[scope == "query" ? "capabilities" : "repairCapabilities"])?
+      .array.compactMap(\.string) ?? []
     let labels = [
       "basic": text("客户端及系统版本", "App and OS versions"),
       "status": text("连接及内核状态", "Connection and kernel status"),
@@ -109,7 +113,8 @@ import Foundation
     if scope == "operation", capabilities.contains("switch_route") {
       list +=
         "\n" + text("可验证线路：", "Available routes: ")
-        + device.rows("routeOptions").map { $0.text("label") }.joined(separator: "、")
+        + (granted ? grant.rows("routes") : device.rows("routeOptions")).map { $0.text("label") }
+        .joined(separator: "、")
     }
     return
       (scope == "operation"
@@ -120,6 +125,18 @@ import Foundation
         "允许本次会话的 AI 及人工客服查询以下信息，30 分钟有效。不包含修改设置，可随时撤回。",
         "Allow AI and human support to collect this information for 30 minutes. No setting changes. Revoke anytime."
       )) + "\n\n" + list
+  }
+  func activeConsent(_ scope: String) -> Bool {
+    assistanceState.object("consents").object(scope).integer("expires")
+      > Int(Date().timeIntervalSince1970 * 1000)
+  }
+  func needsConsent(_ scope: String) -> Bool {
+    let grant = assistanceState.object("consents").object(scope)
+    return assistanceState.rows(scope == "query" ? "requests" : "repairs").contains {
+      $0.text("status") == "pending"
+        && $0.integer("expires") > Int(Date().timeIntervalSince1970 * 1000)
+        && !authorized(grant, scope: scope, row: $0)
+    }
   }
   func authorized(_ grant: FastCatObject, scope: String, row: FastCatObject) -> Bool {
     guard visible, row.integer("expires") > Int(Date().timeIntervalSince1970 * 1000),

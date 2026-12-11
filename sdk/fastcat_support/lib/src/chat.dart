@@ -1,4 +1,5 @@
 import 'message_date.dart';
+import 'assistance_progress.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'assistance.dart';
 import 'package:flutter/services.dart';
@@ -49,40 +50,34 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _messages = <Map<String, dynamic>>[];
-  DateTime _assistanceOpenedAt = DateTime.now();
+  final _assistanceProgress = FastCatAssistanceProgress();
   void _observeAssistance(Map<String, dynamic> state) {
-    if (!mounted) return;
-    bool changed = false;
-    for (final row in [
-      ...(state['requests'] as List? ?? []),
-      ...(state['repairs'] as List? ?? [])
-    ]) {
-      final id = 'assistance:${row['id']}';
-      final index = _messages.indexWhere((m) => m['id'] == id);
-      if (index < 0 &&
-          (row['status'] == 'pending' ||
-              (row['created'] as int? ?? 0) <
-                      _assistanceOpenedAt.millisecondsSinceEpoch &&
-                  !['running', 'unknown'].contains(row['status']))) continue;
-      if (index >= 0 &&
-          jsonEncode(_messages[index]['activity']) == jsonEncode(row)) continue;
-      final message = <String, dynamic>{
-        'id': id,
-        'source': 'assistance',
-        'role': 'system',
-        'activity': Map<String, dynamic>.from(row),
-        'created': DateTime.fromMillisecondsSinceEpoch(
-                row['created'] as int? ?? DateTime.now().millisecondsSinceEpoch)
-            .toUtc()
-            .toIso8601String()
-      };
-      if (index < 0)
-        _messages.add(message);
-      else
+    if (!mounted || !_assistanceProgress.merge(state)) return;
+    final rows = _assistanceProgress.rows;
+    if (rows.isEmpty) return;
+    const id = 'assistance:summary';
+    final index = _messages.indexWhere((m) => m['id'] == id);
+    final message = <String, dynamic>{
+      'id': id,
+      'source': 'assistance',
+      'role': 'system',
+      'activities': rows,
+      'created':
+          DateTime.fromMillisecondsSinceEpoch(_assistanceProgress.created!)
+              .toUtc()
+              .toIso8601String()
+    };
+    setState(() {
+      if (index < 0) {
+        final anchor = DateTime.parse(message['created'] as String);
+        final next = _messages.indexWhere((m) =>
+            (DateTime.tryParse(m['created'] as String? ?? '') ?? anchor)
+                .isAfter(anchor));
+        _messages.insert(next < 0 ? _messages.length : next, message);
+      } else {
         _messages[index] = message;
-      changed = true;
-    }
-    if (changed) setState(() {});
+      }
+    });
   }
 
   StreamSubscription<Map<String, dynamic>>? _subscription;
@@ -361,7 +356,7 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
       _typing = false;
       _aiDraft = "";
       _messages.clear();
-      _assistanceOpenedAt = DateTime.now();
+      _assistanceProgress.clear();
       _attachmentPreviews.clear();
       _attachmentCache.clear();
       _lastSeq = 0;
@@ -845,8 +840,8 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
                                                 fontSize: 12,
                                                 color: Colors.grey))),
                                   if (m['source'] == 'assistance')
-                                    FastCatAssistanceActivity(
-                                        activity: m['activity'] as Map,
+                                    FastCatAssistanceSummary(
+                                        activities: m['activities'] as List,
                                         english:
                                             _t('中文', 'English') == 'English')
                                   else

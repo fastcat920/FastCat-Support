@@ -104,7 +104,64 @@ class ScopedDiagnosticClient extends DiagnosticClient {
   }
 }
 
+class CombinedConsentClient extends ScopedDiagnosticClient {
+  bool expired = false;
+  @override
+  Future<Map<String, dynamic>> assistance(
+      {String? action, Map<String, dynamic> data = const {}}) async {
+    final state = await super.assistance(action: action, data: data);
+    state['device']['repairCapabilities'] = ['reconnect'];
+    if (expired) {
+      for (final row in state['requests']) {
+        row['expires'] = 1;
+      }
+    } else {
+      state['repairs'] = [
+        {
+          'id': 'repair',
+          'operation': 'reconnect',
+          'status': 'pending',
+          'expires': DateTime.now()
+              .add(const Duration(minutes: 2))
+              .millisecondsSinceEpoch
+        }
+      ];
+    }
+    return state;
+  }
+}
+
 void main() {
+  testWidgets('both query and repair requests expose direct consent controls',
+      (tester) async {
+    final client = CombinedConsentClient();
+    client.diagnosticHandlers = {
+      'basic': (_) async => {'summary': 'fixture'}
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: FastCatAssistancePanel(client: client))));
+    await tester.pump();
+    expect(find.text('允许查询设备信息？'), findsOneWidget);
+    expect(find.text('允许协助修复？'), findsOneWidget);
+    expect(find.text('管理'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    client.close();
+  });
+  testWidgets('expired pending requests do not show consent controls',
+      (tester) async {
+    final client = CombinedConsentClient()..expired = true;
+    client.diagnosticHandlers = {
+      'basic': (_) async => {'summary': 'fixture'}
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: FastCatAssistancePanel(client: client))));
+    await tester.pump();
+    expect(find.text('允许查询设备信息？'), findsNothing);
+    expect(find.text('管理'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    client.close();
+  });
+
   testWidgets('no authorization and no pending request hides management',
       (tester) async {
     final c = ScopedDiagnosticClient();

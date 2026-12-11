@@ -20,7 +20,11 @@ import Foundation
   @Published public internal(set) var pending: [FastCatPendingMessage] = []
   @Published public internal(set) var appearance: FastCatObject = [:]
   @Published public internal(set) var automation: FastCatObject = [:]
-  @Published public internal(set) var assistanceState: FastCatObject = [:]
+  @Published public internal(set) var consentBusy = false
+  @Published public internal(set) var assistanceProgress = FastCatAssistanceProgress()
+  @Published public internal(set) var assistanceState: FastCatObject = [:] {
+    didSet { assistanceProgress.merge(assistanceState) }
+  }
   @Published public internal(set) var unreadCount = 0
   @Published public internal(set) var errorText: String?
   @Published public internal(set) var connected = false
@@ -184,6 +188,7 @@ import Foundation
       if let apnsToken { try await registerAPNsToken(apnsToken) }
       try await pushVisibility()
       guard generation == epoch, !Task.isCancelled else { return }
+      if visible { scrollGeneration += 1 }
       streamTask = Task { [weak self] in await self?.listen() }
       heartbeatTask = Task { [weak self] in
         while !Task.isCancelled {
@@ -445,6 +450,7 @@ import Foundation
     apnsToken = nil
     try store.remove(namespace + ":session")
     session = [:]
+    assistanceProgress = FastCatAssistanceProgress()
     messages = []
     pending = []
     attachmentCache.removeAllObjects()

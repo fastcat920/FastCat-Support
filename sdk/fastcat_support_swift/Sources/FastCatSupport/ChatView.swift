@@ -17,8 +17,6 @@
     @State private var focused = false
     @State private var composerHeight: CGFloat = 32
     @State private var selection = NSRange(location: 0, length: 0)
-    @State private var consentScope = "query"
-    @State private var showConsent = false
     @State private var picture: UIImage?
     @State private var shareURL: URL?
     public init(support: FastCatSupport) { self.support = support }
@@ -110,18 +108,6 @@
               }
             })
         ) { if let shareURL { ShareFile(url: shareURL) } }
-        .alert(support.text("客服协助授权", "Support assistance"), isPresented: $showConsent) {
-          Button(support.text("同意", "Allow")) {
-            let scope = consentScope
-            Task { await support.setConsent(scope: scope, grant: true) }
-          }
-          Button(support.text("不同意", "Decline"), role: .cancel) {
-            let scope = consentScope
-            Task { await support.setConsent(scope: scope, grant: false, decline: true) }
-          }
-        } message: {
-          Text(support.consentDescription(scope: consentScope))
-        }
         .environment(
           \.openURL,
           OpenURLAction { url in
@@ -152,15 +138,20 @@
           consentBar
           ScrollViewReader { proxy in
             ScrollView {
+              let entries = timeline
               LazyVStack(spacing: 20) {
-                ForEach(Array(support.messages.enumerated()), id: \.element.id) { index, message in
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, message in
                   VStack(spacing: 18) {
-                    if index == 0 || !message.sameLocalDay(as: support.messages[index - 1]) {
+                    if index == 0 || !message.sameLocalDay(as: entries[index - 1]) {
                       if let date = message.date {
                         Text(dateLabel(date)).font(.caption).foregroundColor(.secondary)
                       }
                     }
-                    messageRow(message)
+                    if message.raw.text("source") == "assistance" {
+                      FastCatAssistanceSummary(support: support)
+                    } else {
+                      messageRow(message)
+                    }
                   }
                 }
                 if support.automation["typing"] == .bool(true) {
@@ -231,46 +222,26 @@
       }.foregroundColor(onPrimary).padding(.horizontal, 16).padding(.vertical, 5).background(
         primary, ignoresSafeAreaEdges: [])
     }
-    @ViewBuilder private var consentBar: some View {
-      let grants = support.assistanceState.object("consents")
-      let scopes = ["query", "operation"].filter { scope in
-        (!grants.object(scope).isEmpty
-          && grants.object(scope).integer("expires") > Int(Date().timeIntervalSince1970 * 1000))
-          || support.assistanceState.rows(scope == "query" ? "requests" : "repairs").contains {
-            $0.text("status") == "pending"
-              && $0.integer("expires") > Int(Date().timeIntervalSince1970 * 1000)
-          }
+    private var consentBar: some View { FastCatConsentPanel(support: support) }
+    private var timeline: [FastCatMessage] {
+      let progress = support.assistanceProgress
+      let activities: [FastCatMessage]
+      if let created = progress.created, !progress.rows.isEmpty {
+        activities = [
+          FastCatMessage(raw: [
+            "id": .string("assistance:summary"), "source": .string("assistance"),
+            "created": .string(
+              ISO8601DateFormatter().string(
+                from: Date(timeIntervalSince1970: Double(created) / 1000))),
+          ])
+        ]
+      } else {
+        activities = []
       }
-      if !scopes.isEmpty {
-        DisclosureGroup(support.text("客服协助授权", "Support permissions")) {
-          ForEach(scopes, id: \.self) { scope in
-            let grant = grants.object(scope)
-            HStack {
-              VStack(alignment: .leading) {
-                Text(
-                  scope == "query"
-                    ? support.text("信息查询", "Diagnostics") : support.text("修复操作", "Repairs"))
-                if !grant.isEmpty {
-                  Text(
-                    Date(timeIntervalSince1970: Double(grant.integer("expires")) / 1000),
-                    style: .time
-                  ).font(.caption).foregroundColor(.secondary)
-                }
-              }
-              Spacer()
-              if grant.isEmpty {
-                Button(support.text("查看并授权", "Review and allow")) {
-                  consentScope = scope
-                  showConsent = true
-                }
-              } else {
-                Button(support.text("撤回", "Revoke")) {
-                  Task { await support.setConsent(scope: scope, grant: false) }
-                }
-              }
-            }.font(.caption)
-          }
-        }.font(.caption).tint(primary).padding(10).background(surface)
+      return (support.messages + activities).sorted {
+        let a = $0.date ?? .distantPast
+        let b = $1.date ?? .distantPast
+        return a == b ? $0.id < $1.id : a < b
       }
     }
     private var composer: some View {

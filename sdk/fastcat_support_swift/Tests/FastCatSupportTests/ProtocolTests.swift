@@ -9,6 +9,28 @@ final class MemoryStore: FastCatSessionStore {
   func remove(_ key: String) throws { values.removeValue(forKey: key) }
 }
 final class ProtocolTests: XCTestCase {
+  func testAssistanceProgressMergesTasksWithoutDuplicateEntries() {
+    var progress = FastCatAssistanceProgress()
+    let first: FastCatObject = [
+      "id": .string("a"), "created": .number(100), "status": .string("running"),
+    ]
+    let second: FastCatObject = [
+      "id": .string("b"), "created": .number(200), "status": .string("pending"),
+    ]
+    progress.merge(["requests": .array([.object(first), .object(second)])])
+    progress.merge(["requests": .array([.object(first), .object(second)])])
+    XCTAssertEqual(progress.rows.count, 2)
+    var complete = first
+    complete["status"] = .string("succeeded")
+    progress.merge(["requests": .array([.object(complete)])])
+    XCTAssertEqual(progress.rows.count, 2)
+    XCTAssertEqual(progress.rows.first?.text("status"), "succeeded")
+    progress.merge(["repairs": .array([.object(first)])])
+    XCTAssertEqual(progress.rows.count, 3)
+    XCTAssertEqual(progress.created, 100)
+    XCTAssertFalse(FastCatAssistanceProgress.ended("unknown"))
+    XCTAssertTrue(FastCatAssistanceProgress.ended("failed"))
+  }
   func testJSONRoundTrip() throws {
     let object: FastCatObject = [
       "string": .string("你好"), "bool": .bool(true), "number": .number(42), "null": .null,

@@ -248,6 +248,38 @@ final class MockTransport: URLProtocol {
     XCTAssertEqual(executions, 1)
     XCTAssertEqual(recovered, 1)
   }
+  func testConsentPromptUsesActualScopeAndExpiry() {
+    let client = client()
+    client.visible = true
+    let expiry = FastCatJSON.number(Date().addingTimeInterval(300).timeIntervalSince1970 * 1000)
+    let grant: FastCatObject = [
+      "id": .string("q"), "expires": expiry, "capabilities": .array([.string("basic")]),
+    ]
+    let row: FastCatObject = [
+      "id": .string("r"), "status": .string("pending"), "expires": expiry,
+      "capability": .string("basic"),
+    ]
+    client.assistanceState = [
+      "consents": .object(["query": .object(grant)]), "requests": .array([.object(row)]),
+      "device": .object(["capabilities": .array([.string("basic"), .string("logs")])]),
+    ]
+    XCTAssertTrue(client.activeConsent("query"))
+    XCTAssertFalse(client.needsConsent("query"))
+    client.hostLanguage = "en"
+    XCTAssertFalse(
+      client.consentDescription(scope: "query", granted: true).contains("Redacted logs"))
+    var expanded = row
+    expanded["capability"] = .string("logs")
+    client.assistanceState["requests"] = .array([.object(expanded)])
+    XCTAssertTrue(client.needsConsent("query"))
+    expanded["expires"] = .number(1)
+    client.assistanceState["requests"] = .array([.object(expanded)])
+    XCTAssertFalse(client.needsConsent("query"))
+    var expired = grant
+    expired["expires"] = .number(1)
+    client.assistanceState["consents"] = .object(["query": .object(expired)])
+    XCTAssertFalse(client.activeConsent("query"))
+  }
   func testExpiredConsentCannotCollectAndErrorsAreLocalized() async throws {
     let client = client()
     client.visible = true
