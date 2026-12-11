@@ -122,6 +122,7 @@ async function api(p, opts = {}) {
     if (r.status === 401 && me) {
       me = null;
       events?.close();
+      sessionStorage.setItem("fc-login-expired", "1");
       boot();
     }
     throw Object.assign(Error(d.error || "请求失败"), { status: r.status });
@@ -304,7 +305,11 @@ async function invitationScreen(token) {
   }
 }
 function auth(setup) {
-  app.innerHTML = `<main class="login"><section class="login-card"><div class="brand"><span class="mark">F</span>FastCat Support</div><h1>${setup ? "设置管理员账号" : "欢迎回来"}</h1><p class="muted">${setup ? "首次部署，请设置管理员姓名、登录邮箱和密码。此步骤仅需完成一次。" : "登录以继续为客户提供帮助。"}</p><form>${setup ? field("name", "你的姓名", "请输入姓名") : ""}${field("email", "邮箱", "name@company.com", "email")}${field("password", "密码", setup ? "至少 10 位" : "请输入密码", "password")}${setup ? field("confirmPassword", "确认密码", "再次输入密码", "password") : ""}<p class="error" id="auth-error" role="alert"></p><button class="primary">${setup ? "创建管理员并进入工作台" : "登录工作台"}</button></form><p class="small">FastCat Support · 让服务更进一步</p></section></main>`;
+  app.innerHTML = `<main class="login"><section class="login-card"><div class="brand"><span class="mark">F</span>FastCat Support</div><h1>${setup ? "设置管理员账号" : "欢迎回来"}</h1><p class="muted">${setup ? "首次部署，请设置管理员姓名、登录邮箱和密码。此步骤仅需完成一次。" : "登录以继续为客户提供帮助。"}</p><form>${setup ? field("name", "你的姓名", "请输入姓名") : ""}${field("email", "邮箱", "name@company.com", "email")}${field("password", "密码", setup ? "至少 10 位" : "请输入密码", "password")}${setup ? field("confirmPassword", "确认密码", "再次输入密码", "password") : ""}${setup ? "" : '<label class="small"><input type="checkbox" name="rememberMe">30 天内保持登录</label><p class="small muted">账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。</p>'}<p class="error" id="auth-error" role="alert"></p><button class="primary">${setup ? "创建管理员并进入工作台" : "登录工作台"}</button></form><p class="small">FastCat Support · 让服务更进一步</p></section></main>`;
+  if (!setup && sessionStorage.getItem("fc-login-expired")) {
+    app.querySelector("#auth-error").textContent = "登录已过期，请重新登录";
+    sessionStorage.removeItem("fc-login-expired");
+  }
   app.querySelector('[name="password"]').autocomplete = setup
     ? "new-password"
     : "current-password";
@@ -322,6 +327,7 @@ function auth(setup) {
       return;
     }
     delete values.confirmPassword;
+    if (!setup) values.rememberMe = values.rememberMe === "on";
     const b = e.submitter;
     b.disabled = true;
     try {

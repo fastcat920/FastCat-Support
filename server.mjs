@@ -507,16 +507,18 @@ const server = http.createServer(async (req, res) => {
         )
           return send(res, 401, { error: "邮箱或密码错误" });
       }
+      const lifetime =
+        p === "/api/login" && b.rememberMe === true ? 30 * 86400 : 86400;
       const token = randomBytes(32).toString("hex");
       db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
         token,
         u.id,
-        Date.now() + 86400000,
+        Date.now() + lifetime * 1000,
       );
       presence.touch(u.id, token);
       res.setHeader(
         "Set-Cookie",
-        `fc_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${process.env.COOKIE_SECURE === "1" ? "; Secure" : ""}`,
+        `fc_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${lifetime}${process.env.COOKIE_SECURE === "1" ? "; Secure" : ""}`,
       );
       return send(res, 200, {
         id: u.id,

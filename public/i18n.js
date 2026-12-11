@@ -1,5 +1,9 @@
 // UI text only. Customer messages, code, and input values are preserved.
 export const english = {
+  "30 天内保持登录": "Keep me signed in for 30 days",
+  "账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。":
+    "Your browser can save and autofill your credentials. Do not stay signed in on shared devices.",
+  "登录已过期，请重新登录": "Your session has expired. Please sign in again.",
   "备份失败，请到设置中的备份恢复页面检查":
     "Backup failed. Check Backup and restore in Settings.",
   运行状态: "Runtime status",
