@@ -126,6 +126,24 @@ FastCatChat 与可独立使用的 FastCatMessageBody 支持 Markdown、rich_text
 
 首次 `start` 必须传邮箱，邮箱作为访客名称。`profile` 可传 `externalId`、`displayName`、`phone`、`company`、`jobTitle`、`source`、`timezone`、`platform`、`device`、`os`、`appVersion`、`browser`、`language`、`location`，以及 `custom` 自定义字段（字符串、数字或布尔值）。已建立会话时可调用 `await support.updateProfile(profile: {'device': 'Phone'})` 更新当前会话资料。
 
+以下可选字段可通过 `start` 或 `updateProfile` 的 `profile` 直接传入。客服网页及 iOS 会将其显示在「用户资料」。旧版 `profile.custom` 同名字段仍可读取，直接传入的非空值优先。流量与金额建议使用带单位的字符串，时间建议注明时区。缺失字段请省略。
+
+| 字段 | 客服端显示 |
+| --- | --- |
+| `os` | 操作系统 |
+| `client_version` | 客户端版本 |
+| `plan_name` | 套餐名称 |
+| `plan_expired_at` | 套餐到期时间 |
+| `traffic_used` | 已用流量 |
+| `traffic_total` | 总流量 |
+| `traffic_reset_days_left` | 距离流量重置天数 |
+| `wallet_balance` | 钱包余额 |
+| `commission_balance` | 佣金余额 |
+| `user_ip` | 用户 IP |
+| `user_ip_region` | IP 地区 |
+| `user_ip_isp` | 运营商 |
+
+
 邮箱及客户端资料属于访客提供的信息，不作为已验证身份，也不会按邮箱合并不同会话。旧版仅传姓名的 SDK 调用需更新为传入邮箱。
 
 ## 0.18：内置 Flutter 聊天界面

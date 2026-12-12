@@ -821,26 +821,30 @@ export function createInboxUI({
       timezone: "时区",
       platform: "平台",
       device: "设备",
-      os: "系统",
-      appVersion: "应用版本",
+      os: "操作系统",
+      client_version: "客户端版本",
+      plan_name: "套餐名称",
+      plan_expired_at: "套餐到期时间",
+      traffic_used: "已用流量",
+      traffic_total: "总流量",
+      traffic_reset_days_left: "距离流量重置天数",
+      wallet_balance: "钱包余额",
+      commission_balance: "佣金余额",
+      user_ip: "用户 IP",
+      user_ip_region: "IP 地区",
+      user_ip_isp: "运营商",
       browser: "浏览器",
       language: "语言",
       location: "地区",
     };
-    const rows = Object.entries(labels)
-      .filter(([key]) => profile[key])
-      .map(
-        ([key, label]) =>
-          `<div class="visitor-info-row"><dt>${label}</dt><dd>${E(profile[key])}</dd></div>`,
-      )
-      .join("");
-    const custom = Object.entries(profile.custom || {})
-      .map(
-        ([key, value]) =>
-          `<div class="visitor-info-row"><dt>${E(key)}</dt><dd>${E(value)}</dd></div>`,
-      )
-      .join("");
-    return `${rows ? `<section class="visitor-info-section"><h3>用户资料</h3><dl>${rows}</dl></section>` : ""}${custom ? `<section class="visitor-info-section"><h3>自定义信息</h3><dl>${custom}</dl></section>` : ""}`;
+    const rows = Object.entries(labels).map(([key, label]) => {
+      const values = [profile[key], profile.custom?.[key]];
+      if (key === "client_version") values.push(profile.appVersion);
+      const value = values.find(v => v != null && String(v).trim() !== "");
+      if (value === undefined) return "";
+      return `<div class="visitor-info-row"><dt>${label}</dt><dd>${E(String(value))}</dd></div>`;
+    }).join("");
+    return rows ? `<section class="visitor-info-section"><h3>用户资料</h3><dl>${rows}</dl></section>` : "";
   }
   function drawVisitor(c) {
     const profile = c.profile || {};
@@ -886,15 +890,9 @@ export function createInboxUI({
       `<div class="field"><label>${label}<input name="${key}" maxlength="200" value="${E(profile[key] || "")}"></label></div>`;
     modal(
       "编辑用户资料",
-      `${field("displayName", "姓名")}${field("phone", "电话")}${field("company", "公司")}${field("jobTitle", "职位")}<div class="field"><label>自定义信息（JSON 对象）<textarea name="custom" rows="5">${E(JSON.stringify(profile.custom || {}, null, 2))}</textarea></label></div><p class="small">设备和来源等其他资料会保留。资料变更不会合并访客身份。</p>`,
+      `${field("displayName", "姓名")}${field("phone", "电话")}${field("company", "公司")}${field("jobTitle", "职位")}<p class="small">设备和来源等其他资料会保留。资料变更不会合并访客身份。</p>`,
       "保存",
       async (b) => {
-        let custom;
-        try {
-          custom = JSON.parse(b.custom);
-        } catch {
-          throw Error("自定义信息必须是有效 JSON 对象");
-        }
         await api("/conversations/" + c.id + "/visitor-profile", {
           method: "PATCH",
           body: JSON.stringify({
@@ -904,7 +902,6 @@ export function createInboxUI({
               phone: b.phone,
               company: b.company,
               jobTitle: b.jobTitle,
-              custom,
             },
           }),
         });
