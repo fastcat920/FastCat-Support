@@ -42,7 +42,18 @@ export function createAgentEditor({ api, E, modal, toast, onSaved }) {
    <section class="agent-editor-section"><h3>基本信息</h3><div class="profile-avatar"><div class="avatar" id="agent-avatar-preview"></div><label>上传头像<input id="agent-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="agent-avatar-remove">移除头像</button></div><p class="small">自动裁切为 100×100 像素，最大 5 MB。</p><div class="service-form-grid">${field("name", "名称", duplicate ? `${existing.name} 副本` : existing?.name || "")}${field("profession", "职业/角色", c.profession || "")}</div></section>
    <section class="agent-editor-section"><h3>模型配置</h3><div class="field"><label>对话模型<select name="modelId" required><option value="">${available.length ? "请选择模型" : "暂无可用模型，请先到模型管理添加"}</option>${available.map((m) => `<option value="${m.id}" ${m.id === initial ? "selected" : ""}>${E(m.name)} · ${E(m.provider_name)}</option>`).join("")}</select></label></div><div class="field"><label>备用对话模型<select name="fallbackModelId"><option value="">不启用备用模型</option>${available.map((m) => `<option value="${m.id}" ${m.provider_id === c.fallbackProviderId && m.model === c.fallbackModel ? "selected" : ""}>${E(m.name)} · ${E(m.provider_name)}</option>`).join("")}</select></label></div><p class="small">主模型请求失败、超时或回复中断时自动切换；备用模型需支持相同能力。</p><p class="small">新建时预选工作空间默认模型。保存后绑定具体模型，后续默认设置变化不会自动替换。</p></section>
    <section class="agent-editor-section"><h3>能力描述</h3><div class="field"><label>详细提示词/服务指令<textarea name="description" rows="5" required>${E(existing?.description || "")}</textarea></label></div></section>
-   <details class="agent-editor-section"><summary>高级配置</summary>${check("imageRecognition", "启用图片识别（需模型支持视觉输入）", c.imageRecognition ?? false)}${check("markdown", "使用 Markdown 格式回答", c.markdown ?? false)}${check("skillsEnabled", "启用 Skills 自动发现与读取", c.skillsEnabled ?? false)}${check("addDatetime", "在上下文中添加当前日期时间", c.addDatetime ?? false)}<div class="service-form-grid">${field("historyRuns", "历史会话轮数（0–20）", c.historyRuns ?? 15, "number")}${field("toolCallLimit", "工具调用总次数（1–50）", c.toolCallLimit ?? 16, "number")}${field("maxToolRounds", "模型调用轮数（含最终回答，1–5）", c.maxToolRounds ?? 3, "number")}</div><details><summary>多智能体协作（可选扩展）</summary>${check("collaborationEnabled", "启用协作", c.collaboration?.enabled)}<div class="field"><label>协作成员（2–4 位）<select name="members" multiple size="4">${agents
+   <details class="agent-editor-section"><summary>高级配置</summary>
+   <div class="field">
+     <label for="agent-reply-detail">回复详细程度</label>
+     <select id="agent-reply-detail" name="replyDetail">
+       <option value="auto">自动（沿用智能体指令）</option>
+       <option value="concise">简洁（直接给出答案）</option>
+       <option value="standard">标准（结论和关键步骤）</option>
+       <option value="detailed">详细（原因、步骤和验证方法）</option>
+     </select>
+     <span class="small">影响自动回复和客服草稿，保留必要的风险提示。</span>
+   </div>
+   ${check("imageRecognition", "启用图片识别（需模型支持视觉输入）", c.imageRecognition ?? false)}${check("markdown", "使用 Markdown 格式回答", c.markdown ?? false)}${check("skillsEnabled", "启用 Skills 自动发现与读取", c.skillsEnabled ?? false)}${check("addDatetime", "在上下文中添加当前日期时间", c.addDatetime ?? false)}<div class="service-form-grid">${field("historyRuns", "历史会话轮数（0–20）", c.historyRuns ?? 15, "number")}${field("toolCallLimit", "工具调用总次数（1–50）", c.toolCallLimit ?? 16, "number")}${field("maxToolRounds", "模型调用轮数（含最终回答，1–5）", c.maxToolRounds ?? 3, "number")}</div><details><summary>多智能体协作（可选扩展）</summary>${check("collaborationEnabled", "启用协作", c.collaboration?.enabled)}<div class="field"><label>协作成员（2–4 位）<select name="members" multiple size="4">${agents
      .filter((a) => a.id !== existing?.id && !a.config.collaboration?.enabled)
      .map(
        (a) =>
@@ -77,6 +88,7 @@ export function createAgentEditor({ api, E, modal, toast, onSaved }) {
           toolBindings: bindings,
           skillsEnabled: !!b.skillsEnabled,
           boundDeviceId: b.boundDeviceId || null,
+          replyDetail: b.replyDetail,
           markdown: !!b.markdown,
           addDatetime: !!b.addDatetime,
           historyRuns: Number(b.historyRuns),
@@ -193,6 +205,7 @@ export function createAgentEditor({ api, E, modal, toast, onSaved }) {
       }
     };
     const form = o.querySelector("form");
+    form.elements.replyDetail.value = c.replyDetail ?? "auto";
     form.elements.name.maxLength = 200;
     form.elements.profession.maxLength = 100;
     form.elements.description.maxLength = 10000;

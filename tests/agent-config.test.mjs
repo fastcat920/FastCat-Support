@@ -497,3 +497,37 @@ test("AI sees active authorization explicitly and is told not to ask for consent
     db.close();
   }
 });
+
+test("reply detail preserves legacy defaults and applies to automatic replies and drafts", async () => {
+  const db = setup();
+  try {
+    const messages = [{ role: "user", content: "如何连接？" }];
+    assert.deepEqual(agentMessages(messages), agentMessages(messages, { replyDetail: "auto" }));
+    for (const replyDetail of ["invalid", "constructor", null, 1, ["concise"]])
+      assert.throws(() => validateAgentConfig(db, { replyDetail }), /回复详细程度无效/);
+    for (const [replyDetail, label] of Object.entries({
+      concise: "简洁", standard: "标准", detailed: "详细",
+    })) {
+      db.prepare("INSERT INTO resources VALUES(?,'agent','客服','服务指令',?,'now')")
+        .run(replyDetail, JSON.stringify({ replyDetail, markdown: true }));
+      const runner = createAgentRunner({
+        db, knowledge: () => [],
+        providers: {
+          async *complete({ messages: prompt }) {
+            assert.ok(prompt[0].content.includes("回复详细程度：" + label));
+            assert.match(prompt[0].content, /风险提示/);
+            assert.match(prompt[0].content, /Markdown/);
+            assert.deepEqual(prompt.at(-1), messages[0]);
+            yield "完成";
+          },
+        },
+      });
+      for (const context of ["automatic:c", "conversation:c"]) {
+        let answer = "";
+        for await (const text of runner.stream({ agentId: replyDetail, messages, context }))
+          answer += text;
+        assert.equal(answer, "完成");
+      }
+    }
+  } finally { db.close(); }
+});
