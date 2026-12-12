@@ -52,11 +52,12 @@ for (const type of ["wheel", "touchmove", "pointerdown"]) {
     { passive: true },
   );
 }
-const suppliedEmail = new URLSearchParams(location.hash.slice(1)).get("email");
+const suppliedParams = new URLSearchParams(location.hash.slice(1));
+const suppliedEmail = suppliedParams.get("email");
 if (suppliedEmail) history.replaceState(null, "", location.pathname + location.search);
 let appearanceConfig = {},
   hostAppearance = {},
-  hostVisitor = suppliedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail) ? {email: suppliedEmail.slice(0,254)} : {},
+  hostVisitor = suppliedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail) ? {email: suppliedEmail.slice(0,254), autoStart: suppliedParams.get("autoStart") === "1"} : {},
   lastVisitor = "";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 function updateAppearance() {
@@ -124,6 +125,7 @@ window.addEventListener("message", (event) => {
       });
     }
   }
+  maybeStartConversation();
   hostAppearance = {
     language:
       typeof value.language === "string"
@@ -302,6 +304,15 @@ function error(message) {
   el.textContent = localizedError(message, document.documentElement.lang);
 }
 
+function maybeStartConversation() {
+  const form = root.querySelector("form.start");
+  if (!form || session || hostVisitor.autoStart !== true) return;
+  const input = form.querySelector("#email");
+  const button = form.querySelector("button");
+  if (button.disabled || !input?.value || !form.checkValidity()) return;
+  form.requestSubmit(button);
+}
+
 function start() {
   clearInterval(timer);
   streamController?.abort();
@@ -332,6 +343,7 @@ function start() {
       button.disabled = false;
     }
   };
+  maybeStartConversation();
 }
 function chat() {
   followLatest = true;
