@@ -45,7 +45,7 @@ class DiagnosticClient extends FastCatClient {
   @override
   Future<Map<String, dynamic>> sendText(String text,
           {required String clientId}) async =>
-      {};
+      throw StateError('Assistance must not send visitor messages');
 }
 
 class ScopedDiagnosticClient extends DiagnosticClient {
@@ -253,7 +253,7 @@ void main() {
   testWidgets(
       'one query grant automatically handles subsequent requests and revocation stops new collection',
       (tester) async {
-    final client = ScopedDiagnosticClient();
+    final client = ScopedDiagnosticClient()..states['third'] = 'pending';
     var calls = 0;
     client.diagnosticHandlers = {
       'basic': (r) async {
@@ -269,9 +269,10 @@ void main() {
     await tester.tap(find.text('允许查询'));
     await tester.pump();
     await tester.pump();
+    expect(client.results, 3);
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
-    expect(calls, 2);
+    expect(calls, 3);
     expect(client.grants, 1);
     await tester.tap(find.text('管理'));
     await tester.pumpAndSettle();
@@ -284,7 +285,7 @@ void main() {
     client.states['r3'] = 'pending';
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
-    expect(calls, 2);
+    expect(calls, 3);
     await tester.pumpWidget(const SizedBox());
     client.close();
   });

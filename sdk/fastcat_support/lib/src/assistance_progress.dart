@@ -55,6 +55,15 @@ class FastCatAssistanceProgress {
     return result;
   }
 
+  Map<String, List<Map<String, dynamic>>> get batches {
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      final id = row['batchId'] as String? ?? 'summary';
+      (groups[id] ??= []).add(row);
+    }
+    return groups;
+  }
+
   void clear() {
     _rows.clear();
     created = null;

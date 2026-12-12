@@ -16,6 +16,9 @@ String supportError(String error, bool english) {
   if (error.contains('配置加载失败') || error.contains('Unable to load')) {
     return t('配置加载失败，点击重试', 'Unable to load. Tap to retry');
   }
+  if (error.contains('修复结果待确认')) {
+    return t('修复结果待确认，请勿重复操作。', 'Checking repair outcome. Do not repeat.');
+  }
   if (error.contains('修复结果暂未同步') || error.contains('Repair result')) {
     return t('修复结果暂未同步，恢复连接后将重试。',
         'Repair result not synced yet. Will retry after reconnecting.');

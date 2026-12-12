@@ -36,6 +36,16 @@ void main() {
     expect(progress.rows, isEmpty);
     expect(progress.created, isNull);
   });
+  test('new batches have independent progress cards', () {
+    final progress = FastCatAssistanceProgress();
+    progress.merge({'requests': [
+      {'id': '1', 'batchId': 'old', 'status': 'failed'},
+      {'id': '2', 'batchId': 'current', 'status': 'pending'},
+      {'id': '3', 'batchId': 'current', 'status': 'running'},
+    ]});
+    expect(progress.batches['current']!.length, 2);
+    expect(progress.batches['old']!.single['status'], 'failed');
+  });
   testWidgets(
       'one collapsed summary exposes separate results only when expanded',
       (tester) async {
@@ -63,7 +73,7 @@ void main() {
     await tester.tap(find.text('Diagnostics and repairs · Finished 1/2'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('App information · Completed'), findsOneWidget);
-    expect(find.text('Network diagnostics · In progress…'), findsOneWidget);
+    expect(find.text('Network diagnostics · Collecting…'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: FastCatAssistanceSummary(activities: [

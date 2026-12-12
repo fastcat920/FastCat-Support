@@ -53,9 +53,12 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
   final _assistanceProgress = FastCatAssistanceProgress();
   void _observeAssistance(Map<String, dynamic> state) {
     if (!mounted || !_assistanceProgress.merge(state)) return;
-    final rows = _assistanceProgress.rows;
-    if (rows.isEmpty) return;
-    const id = 'assistance:summary';
+    for (final batch in _assistanceProgress.batches.entries) {
+      _updateAssistanceCard('assistance:${batch.key}', batch.value);
+    }
+  }
+
+  void _updateAssistanceCard(String id, List<Map<String, dynamic>> rows) {
     final index = _messages.indexWhere((m) => m['id'] == id);
     final message = <String, dynamic>{
       'id': id,
@@ -63,7 +66,8 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
       'role': 'system',
       'activities': rows,
       'created':
-          DateTime.fromMillisecondsSinceEpoch(_assistanceProgress.created!)
+          DateTime.fromMillisecondsSinceEpoch(
+              (rows.first['created'] as num?)?.toInt() ?? _assistanceProgress.created!)
               .toUtc()
               .toIso8601String()
     };

@@ -401,6 +401,7 @@ function conversation(id) {
     .get(id);
 }
 service = createService({
+  assistanceState: assistance.state,
   db,
   broadcast,
   completion: (options) => agentRunner.stream(options),
@@ -782,6 +783,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (p === "/api/widget/messages" && method === "POST") {
+        // Older Flutter clients still submit a canned text after each upload.
+        const receipt = /^(diagnostic|repair)_([a-f0-9-]{36})$/.exec(b.clientId || "");
+        if (receipt && assistance.isLegacyReceipt(c.id, receipt[1], receipt[2], b.body))
+          return send(res, 200, { ok: true, id: receipt[2], duplicate: true });
         const result = insertVisitorMessage(db, c, b);
         if (!result.duplicate) service.onVisitor(c.id, result.id);
         broadcast(c.id);

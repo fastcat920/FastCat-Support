@@ -122,7 +122,8 @@ class FastCatRepairCoordinator {
 
   Future<void> _save(String key, Map<String, dynamic> ledger) =>
       client.store!.write(key, jsonEncode(ledger));
-  Future<void> confirm(Map row, {String? grantId}) async {
+  Future<void> confirm(Map row,
+      {String? grantId, void Function(Map<String, dynamic>)? onStarted}) async {
     if (_confirming || _recovering || busy)
       throw StateError('A repair is already running');
     if (!capabilities.contains(row['operation']))
@@ -158,6 +159,7 @@ class FastCatRepairCoordinator {
           (accepted['repairs'] as List).firstWhere((r) => r['id'] == id);
       if (actual['status'] != 'running')
         throw StateError('Repair was not authorized to start');
+      onStarted?.call(accepted);
       final request =
           FastCatRepairRequest.fromJson(Map<String, dynamic>.from(actual));
       request.authorizationStillValid = () =>
@@ -181,7 +183,8 @@ class FastCatRepairCoordinator {
         ledger[id] = record;
         await _save(key, ledger);
       } catch (_) {
-        // A callback exception may occur after an OS side effect; only recover() can establish the outcome.
+        // Only recover() can establish whether the OS operation ran.
+        throw StateError('修复结果待确认，正在核对执行记录，请勿重复操作。');
       } finally {
         _inFlight.remove(id);
       }
@@ -195,23 +198,12 @@ class FastCatRepairCoordinator {
   Future<void> _deliver(
       String key, String id, Map<String, dynamic> record) async {
     if (record['phase'] != 'result') return;
-    if (record['notification'] == null) {
-      record['notification'] = english
-          ? 'The repair result has been submitted. Please review the execution record.'
-          : '修复结果已提交，请根据执行记录继续排查。';
-      final saved = await _read(key);
-      saved[id] = record;
-      await _save(key, saved);
-    }
-    final response = await client.assistance(action: 'repair_result', data: {
+    await client.assistance(action: 'repair_result', data: {
       'deviceId': record['deviceId'],
       'requestId': id,
       'executionKey': record['executionKey'],
       'result': record['result']
     });
-    if (response['conversationClosed'] != true)
-      await client.sendText(record['notification'] as String,
-          clientId: 'repair_$id');
     final ledger = await _read(key);
     // Retain a compact tombstone: never forget that this request has already been dispatched.
     ledger[id] = {'phase': 'delivered'};

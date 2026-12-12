@@ -1,3 +1,4 @@
+import { createAssistance } from "../lib/assistance.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -45,7 +46,9 @@ CREATE TABLE resources(id TEXT PRIMARY KEY,kind TEXT,name TEXT,description TEXT,
   const channels = createChannels(db, {
     onChange: (id) => service.policyChanged(id),
   });
+  const assistance = createAssistance({ db, clock: () => time.getTime(), broadcast });
   service = createService({
+    assistanceState: assistance.state,
     db,
     broadcast,
     autostart: false,
@@ -107,6 +110,7 @@ CREATE TABLE resources(id TEXT PRIMARY KEY,kind TEXT,name TEXT,description TEXT,
     channels,
     service,
     calls,
+    assistance,
     request,
     channel,
     conversation,
@@ -820,5 +824,72 @@ test("legacy inherit and off present as one canonical human reception mode", asy
   } finally {
     x.service.close();
     x.db.close();
+  }
+});
+
+test("one batch resumes AI once after all reports without visitor messages", async () => {
+  const x = setup();
+  try {
+    const c = x.conversation((await x.channel()).id);
+    x.send(c);
+    await x.flush();
+    const deviceId = "device_12345678901234";
+    const act = (action, data) => x.assistance.visitor(c.id, "POST", { action, deviceId, ...data });
+    act("register", { capabilities: ["basic","network","status"], repairCapabilities:["reconnect"], repairProtocol:3 });
+    const ids = ["basic","network","status"].map(capability => {
+      const {id} = x.assistance.request(c.id, capability, "排查");
+      x.calls[0].onAssistance(id);
+      x.calls[0].onAssistance(id);
+      act("accept", {requestId:id});
+      return id;
+    });
+    const tagged = x.assistance.state(c.id).requests.map(row => row.batchId);
+    assert.ok(tagged[0]);
+    assert.equal(new Set(tagged).size,1);
+    act("result",{requestId:ids[0], report:{summary:"ok"}});
+    act("result",{requestId:ids[1], error:"offline"});
+    x.service.tick();
+    await x.flush();
+    assert.equal(x.calls.length,1);
+    act("result",{requestId:ids[2], report:{summary:"ok"}});
+    act("result",{requestId:ids[2], report:{summary:"ok"}});
+    assert.ok(x.assistance.isLegacyReceipt(c.id,"diagnostic",ids[2],"诊断报告已提交，请根据报告继续排查。"));
+    assert.ok(!x.assistance.isLegacyReceipt(c.id,"diagnostic",ids[2],"用户实际问题"));
+    x.service.tick();
+    await x.flush();
+    x.service.tick();
+    assert.equal(x.calls.length,2);
+    assert.deepEqual(new Set(x.calls[1].assistanceBatch.ids),new Set(ids));
+    assert.equal(x.calls[1].assistanceBatch.allowRepair,true);
+    const repair = x.assistance.requestRepair(c.id,"reconnect","重新连接");
+    x.calls[1].onAssistance(repair.id);
+    const auth = {requestId:repair.id, executionKey:"x".repeat(48)};
+    act("repair_accept", auth);
+    act("repair_result",{...auth,result:{outcome:"not_started",verified:false,snapshotAvailable:false,summary:"未开始",rollback:"not_needed"}});
+    x.service.tick();
+    await x.flush();
+    assert.equal(x.calls.length,3);
+    assert.equal(x.calls[2].assistanceBatch.allowRepair,false);
+    assert.equal(x.db.prepare("SELECT count(*) n FROM messages WHERE role='visitor'").get().n,1);
+  } finally { x.close(); }
+});
+
+test("expired tasks resume once, while staff takeover cancels assistance follow-up", async () => {
+  for (const takeover of [true,false]) {
+    const x = setup();
+    try {
+      const c = x.conversation((await x.channel()).id);
+      x.send(c);
+      await x.flush();
+      x.assistance.visitor(c.id,"POST",{action:"register",deviceId:"device_12345678901234",capabilities:["status"]});
+      const task = x.assistance.request(c.id,"status","检查");
+      x.calls[0].onAssistance(task.id);
+      if (takeover) x.db.prepare("UPDATE conversations SET automation_mode='human',assignee='admin' WHERE id=?").run(c.id);
+      x.advance(301000);
+      x.service.tick();
+      await x.flush();
+      assert.equal(x.calls.length,takeover ? 1 : 2);
+      assert.equal(x.db.prepare("SELECT count(*) n FROM assistance_followups").get().n,0);
+    } finally { x.close(); }
   }
 });

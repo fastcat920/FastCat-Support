@@ -67,7 +67,7 @@ class RepairClient extends FastCatClient {
   @override
   Future<Map<String, dynamic>> sendText(String text,
           {required String clientId}) async =>
-      {};
+      throw StateError('Assistance must not send visitor messages');
 }
 
 class ScopedRepairClient extends RepairClient {
@@ -172,7 +172,7 @@ void main() {
         return recoveries == 1 ? null : success;
       })
     };
-    await client.repairs.confirm(client.row);
+    await expectLater(client.repairs.confirm(client.row), throwsStateError);
     expect(client.uploads, 0);
     await client.repairs.reconcile([client.row]);
     expect(client.uploads, 0);

@@ -39,7 +39,7 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
     with WidgetsBindingObserver {
   Timer? _timer;
   Map<String, dynamic>? _state;
-  String? _deviceId, _error;
+  String? _deviceId, _error, _repairInDoubt;
   bool _polling = false, _busy = false, _foreground = true;
   bool _scopeBusy = false;
   final _permissionRevision = ValueNotifier<int>(0);
@@ -62,6 +62,13 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
   }
 
   void _takeState(Map<String, dynamic> state) {
+    if (_repairInDoubt != null &&
+        (state['repairs'] as List? ?? []).any((r) =>
+            r['id'] == _repairInDoubt &&
+            FastCatAssistanceProgress.ended(r['status']))) {
+      _repairInDoubt = null;
+      if (_pendingResult == null) _error = null;
+    }
     _state = state;
     _permissionRevision.value++;
     widget.onActivity?.call(state);
@@ -99,15 +106,16 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
           });
       if (mounted && client == widget.client) {
         setState(() => _takeState(state));
-        unawaited(_processAuthorized());
       }
     } catch (e) {
-      if (mounted && client == widget.client)
+      if (mounted && client == widget.client) {
         setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) {
         setState(() => _scopeBusy = false);
         _permissionRevision.value++;
+        if (client == widget.client && grant) unawaited(_processAuthorized());
       }
     }
   }
@@ -121,20 +129,39 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
         widget.client.isClosed) return;
     _autoProcessing = true;
     try {
-      for (final scope in ['query', 'operation']) {
-        final rows =
-            (_state?[scope == 'query' ? 'requests' : 'repairs'] as List? ?? []);
-        for (final row in rows) {
-          if (!mounted || !_foreground || widget.client.isClosed) return;
-          if (row['status'] != 'pending' || !_authorized(row, scope)) continue;
-          final grantId = _grant(scope)!['id'] as String;
-          if (!_attemptedRequests.add('${row['id']}:$grantId')) continue;
-          if (scope == 'query')
-            await _act(row, 'accept', grantId: grantId);
-          else
-            await _repairAction(row, true, grantId: grantId);
-          return;
+      while (mounted && _foreground && !widget.client.isClosed) {
+        var processed = false;
+        for (final scope in ['operation', 'query']) {
+          final rows =
+              (_state?[scope == 'query' ? 'requests' : 'repairs'] as List? ??
+                  []);
+          for (final row in rows) {
+            if (!mounted || !_foreground || widget.client.isClosed) return;
+            if (row['status'] != 'pending' || !_authorized(row, scope))
+              continue;
+            if (scope == 'query' && _pendingResult != null) continue;
+            if (_scopeBusy ||
+                !widget.client.activeConsentIds.contains(_grant(scope)?['id']))
+              return;
+            final grantId = _grant(scope)!['id'] as String;
+            if (!_attemptedRequests.add('${row['id']}:$grantId')) continue;
+            if (scope == 'query') {
+              await _act(row, 'accept', grantId: grantId);
+            } else {
+              await _repairAction(row, true, grantId: grantId);
+            }
+            if (!mounted || _error != null) {
+              // A fresh poll may retry pending work only. The durable repair
+              // ledger still prevents dispatching a started operation twice.
+              _attemptedRequests.remove('${row['id']}:$grantId');
+              return;
+            }
+            processed = true;
+            break;
+          }
+          if (processed) break;
         }
+        if (!processed) break;
       }
     } finally {
       _autoProcessing = false;
@@ -423,6 +450,8 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
         !widget.client.hasSession ||
         (widget.client.diagnosticHandlers.isEmpty &&
             widget.client.repairs.capabilities.isEmpty)) return;
+    if (_scopeBusy) return;
+    final revision = _permissionRevision.value;
     _polling = true;
     final client = widget.client;
     client.repairs.english = widget.english;
@@ -460,6 +489,7 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
         'routeOptions': options.take(3).map((o) => o.toJson()).toList()
       });
       if (!mounted || client != widget.client) return;
+      if (_scopeBusy || revision != _permissionRevision.value) return;
       if (_active != null) {
         final rows = state['requests'] as List? ?? [];
         final match = rows.where((r) => r['id'] == _active!.id);
@@ -551,16 +581,22 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
     });
     final client = widget.client;
     try {
-      if (accept)
-        await client.repairs.confirm(row, grantId: grantId);
-      else
+      if (accept) {
+        await client.repairs.confirm(row, grantId: grantId, onStarted: (state) {
+          // A repair-only response must never restore cached consent.
+          if (mounted && client == widget.client)
+            widget.onActivity?.call(state);
+        });
+      } else
         await client.assistance(
             action: 'repair_decline',
             data: {'deviceId': _deviceId, 'requestId': row['id']});
       if (mounted && client == widget.client) await _poll();
     } catch (e) {
-      if (mounted && client == widget.client)
+      if (mounted && client == widget.client) {
+        _repairInDoubt = row['id'];
         setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted && client == widget.client) setState(() => _busy = false);
     }
@@ -573,11 +609,6 @@ class _FastCatAssistancePanelState extends State<FastCatAssistancePanel>
     if (!mounted || client != widget.client) return;
     _active = null;
     setState(() => _takeState(updated));
-    if (payload['error'] == null)
-      await client.sendText(
-          t('诊断报告已提交，请根据报告继续排查。',
-              'The diagnostic report has been submitted. Please continue troubleshooting.'),
-          clientId: 'diagnostic_${payload['requestId']}');
     if (mounted)
       setState(() {
         _pendingResult = null;
@@ -758,7 +789,9 @@ class FastCatAssistanceActivity extends StatelessWidget {
         t('协助任务', 'Assistance');
     final statuses = {
       'pending': t('等待处理', 'Queued'),
-      'running': t('处理中…', 'In progress…'),
+      'running': repair
+          ? t('正在执行并复查…', 'Executing and verifying…')
+          : t('正在采集…', 'Collecting…'),
       'unknown': t('结果待确认，请勿重复操作', 'Outcome pending. Do not repeat.'),
       'succeeded': t('已完成', 'Completed'),
       'failed': t('未完成', 'Failed'),
@@ -834,12 +867,19 @@ class FastCatAssistanceSummary extends StatelessWidget {
     final running = activities.where((r) => r['status'] == 'running').length;
     final waiting = activities.where((r) => r['status'] == 'pending').length;
     final attention = activities
-        .where((r) => ['failed', 'unknown'].contains(r['status']))
+        .where((r) => [
+              'failed',
+              'unknown',
+              'not_started',
+              'rolled_back',
+              'expired'
+            ].contains(r['status']))
         .length;
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        key: const PageStorageKey('assistance:summary'),
+        key: PageStorageKey(
+            activities.isEmpty ? 'summary' : activities.first['progressKey']),
         tilePadding: const EdgeInsets.symmetric(horizontal: 8),
         dense: true,
         leading: running > 0
@@ -860,6 +900,8 @@ class FastCatAssistanceSummary extends StatelessWidget {
             ].join(' · '),
             style: const TextStyle(fontSize: 11)),
         children: [
+          if (activities.isNotEmpty)
+            LinearProgressIndicator(value: ended / activities.length),
           for (final row in activities)
             FastCatAssistanceActivity(
                 key: ValueKey(row['progressKey']),
