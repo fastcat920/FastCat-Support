@@ -4913,8 +4913,8 @@ button[data-model-view].active {
 .queue-scopes [data-scope="ai"] small { color: inherit; opacity: .75; }
 .conversation-preview-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 36px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: start;
   gap: 10px;
   margin-top: 6px;
 }
@@ -4922,26 +4922,32 @@ button[data-model-view].active {
   margin-top: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .conversation-badge {
   justify-self: end;
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   box-sizing: border-box;
   border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
   color: white;
   font-variant-numeric: tabular-nums;
 }
 .conversation-badge.closed { background: #219653; }
 .conversation-badge.ai { background: #8555d9; }
 .conversation-badge.replied { background: #e57a00; }
-.conversation-badge.waiting { background: #259af9; color: #071b2e; }
+.conversation-badge.waiting { background: var(--brand); color: var(--surface); }
 .conversation-meta:has(> span:only-child:empty) { display: none; }
 .inbox-v3 .conversation-row {
   align-items: center;
@@ -4952,10 +4958,10 @@ button[data-model-view].active {
 }
 .inbox-v3 .conversation-row .conversation { align-items: center; gap: 12px; padding: 12px 12px 12px 32px; }
 .inbox-v3 .conversation-select { left: 10px; top: 50%; transform: translateY(-50%); }
-.inbox-v3 .conversation[data-attention="waiting"] { background: rgba(37,154,249,.10); }
+.inbox-v3 .conversation[data-attention="waiting"] { background: var(--brand-soft); }
 .inbox-v3 .conversation[data-attention="waiting"]::before {
   content: ""; position: absolute; left: 0; top: 16%; bottom: 16%; width: 5px;
-  background: #248fff; border-radius: 0 5px 5px 0;
+  background: var(--brand); border-radius: 0 5px 5px 0;
 }
 .inbox-v3 .conversation-title strong { font-size: 15px; font-weight: 650; }
 .inbox-v3 .conversation-title time { font-size: 12px; }
