@@ -108,3 +108,35 @@ test("business-only profile fields enter the prompt while subscription secrets s
     db.close();
   }
 });
+
+test("automatic replies and staff drafts prefer current profile values and fall back per field", () => {
+  const db = setup();
+  try {
+    const fields = {
+      plan_name: "管理员套餐",
+      plan_expired_at: "2027-01-02T16:00:00.000Z",
+      traffic_used: "58.99 GB",
+      traffic_total: "1024 GB",
+      traffic_reset_days_left: 0,
+      wallet_balance: 0,
+      commission_balance: "¥668.00",
+      user_ip: "192.0.2.1",
+      user_ip_region: "示例地区",
+      user_ip_isp: "示例运营商",
+    };
+    db.prepare("UPDATE visitors SET profile=? WHERE id='mac'").run(JSON.stringify({
+      ...fields, client_version: "3.6.2", appVersion: "legacy", user_ip_isp: " ",
+      access_token: "private-credential",
+      custom: { plan_name: "旧套餐", wallet_balance: 99, user_ip_isp: fields.user_ip_isp },
+    }));
+    for (const scene of ["automatic:mac", "conversation:mac"]) {
+      const context = visitorAIContext(db, scene);
+      const data = JSON.parse(context.split("\n")[1]);
+      assert.deepEqual(data.business, fields);
+      assert.equal(data.appVersion, "3.6.2");
+      assert.doesNotMatch(context, /旧套餐|private-credential/);
+    }
+  } finally {
+    db.close();
+  }
+});
