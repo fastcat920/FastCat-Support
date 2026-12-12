@@ -690,16 +690,16 @@ test("SDK follows default web settings and rejects independent edits", async () 
   db.close();
 });
 
-test("handoff button visibility defaults on and persists false for web and SDK config", async () => {
+test("retired handoff button stays disabled for legacy web and SDK clients", async () => {
   const { db, channels, request } = setup();
   try {
     const web = channels.list().find((c) => c.type === "web" && c.is_default);
     const sdk = channels.list().find((c) => c.type === "sdk");
-    assert.equal(web.widget.showHandoffButton, true);
+    assert.equal(web.widget.showHandoffButton, false);
     const payload = {
       ...web,
       expectedRevision: web.revision,
-      widget: { ...web.widget, showHandoffButton: false },
+      widget: { ...web.widget, showHandoffButton: true },
     };
     await request("/api/access/channels/" + web.id, "PUT", payload);
     assert.equal(
@@ -709,14 +709,6 @@ test("handoff button visibility defaults on and persists false for web and SDK c
     assert.equal(
       channels.resolve(sdk.public_key).widget.showHandoffButton,
       false,
-    );
-    await assert.rejects(
-      request("/api/access/channels/" + web.id, "PUT", {
-        ...payload,
-        expectedRevision: web.revision + 1,
-        widget: { ...payload.widget, showHandoffButton: "false" },
-      }),
-      (e) => e.status === 400,
     );
   } finally {
     db.close();

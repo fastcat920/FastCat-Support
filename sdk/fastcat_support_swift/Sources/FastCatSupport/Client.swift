@@ -400,12 +400,6 @@ import Foundation
       body: ["id": .string(conversationID), "deviceId": .string(try deviceID())])
     apnsToken = nil
   }
-  public func requestHuman() async {
-    do {
-      _ = try await api("/handoff", method: "POST", body: ["id": .string(conversationID)])
-      try await refresh()
-    } catch { show(error) }
-  }
   public func reconnect() async {
     streamTask?.cancel()
     streamTask = nil

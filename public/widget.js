@@ -146,8 +146,6 @@ function applyConfiguration(c) {
     document.querySelector(".widget-shell header h2").textContent = c.title;
   const w = c.widget || {};
   appearanceConfig = { ...w, fallbackTitle: c.title };
-  document.querySelector("#widget-handoff").hidden =
-    w.showHandoffButton === false;
   if (
     parent !== window &&
     (!parentOrigin || parentOrigin === "null") &&
@@ -323,7 +321,6 @@ function start() {
   outbox?.close();
   media.clear();
   requestIds.clear();
-  document.querySelector("#widget-handoff").hidden = true;
   document.querySelector("#widget-service-status").textContent = "";
   root.innerHTML =
     '<form class="start"><h2>开始一段对话</h2><p class="muted">留下邮箱，我们会尽快回复你。</p><div class="field"><label for="email">邮箱</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="请输入邮箱"></div><p class="error" role="alert"></p><button class="primary">开始咨询 →</button></form>';
@@ -356,8 +353,6 @@ function chat() {
   readCursor = 0;
   outbox?.close();
   root.innerHTML = widgetChatMarkup;
-  document.querySelector("#widget-handoff").hidden =
-    appearanceConfig.showHandoffButton === false;
   bindComposer(root.querySelector("form"));
   document.querySelector("#widget-sound").onclick = (e) => {
     const enabled = messageSound.toggle();
@@ -389,17 +384,6 @@ function chat() {
     form.body.dispatchEvent(new Event("input", { bubbles: true }));
     drawDirectMessages();
     sendDirect(record);
-  };
-  document.querySelector("#widget-handoff").onclick = async (e) => {
-    const button = e.currentTarget;
-    button.disabled = true;
-    try {
-      await api("/handoff", "POST", { id: session.id });
-      await refresh();
-    } catch (err) {
-      error(err.message);
-      button.disabled = false;
-    }
   };
   last = "";
   refresh();
@@ -521,9 +505,6 @@ async function refresh() {
     root.querySelector("textarea").disabled = false;
     root.querySelector("button.primary").disabled = sending;
     document.querySelector("#upload-file").disabled = uploading;
-    const handoff = document.querySelector("#widget-handoff");
-    handoff.disabled = closed || a.handoffRequested;
-    handoff.textContent = a.handoffRequested ? "已请求人工" : "联系人工";
     document.querySelector("#widget-service-status").textContent = closed
       ? "会话已结束"
       : a.mode === "ai"

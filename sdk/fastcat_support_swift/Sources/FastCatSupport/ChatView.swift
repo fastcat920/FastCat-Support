@@ -206,12 +206,6 @@
             : support.text("人工客服接待中", "Human support is helping")
         ).font(.system(size: 14, weight: .medium))
         Spacer()
-        if support.appearance["showHandoffButton"] != .bool(false),
-          support.automation["handoffRequested"] != .bool(true)
-        {
-          Button(support.text("联系人工", "Human support")) { Task { await support.requestHuman() } }
-            .font(.caption)
-        }
         Button {
           support.soundEnabled.toggle()
           if support.soundEnabled { AudioServicesPlaySystemSound(1057) }

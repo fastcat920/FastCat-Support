@@ -741,8 +741,6 @@ const server = http.createServer(async (req, res) => {
         broadcast(c.id);
         return send(res, 201, result);
       }
-      if (p === "/api/widget/handoff" && method === "POST")
-        return send(res, 200, service.handoff(c.id, "访客请求人工"));
       if (p === "/api/widget/events" && method === "GET") {
         if ((visitorPeers.get(c.id)?.size || 0) >= 5)
           throw new HttpError(429, "实时连接过多，请关闭重复窗口");

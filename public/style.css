@@ -4664,9 +4664,6 @@ button[data-model-view].active {
   margin-top: 0;
   height: 30px;
 }
-.widget-shell > header #widget-handoff {
-  display: none;
-}
 
 .nav .nav-unread-badge {
   margin-left: auto;
@@ -4947,7 +4944,7 @@ button[data-model-view].active {
 .conversation-badge.closed { background: #219653; }
 .conversation-badge.ai { background: #8555d9; }
 .conversation-badge.replied { background: #e57a00; }
-.conversation-badge.waiting { background: var(--brand); color: var(--surface); }
+.conversation-badge.waiting { background: var(--brand); color: #fff; }
 .conversation-meta:has(> span:only-child:empty) { display: none; }
 .inbox-v3 .conversation-row {
   align-items: center;

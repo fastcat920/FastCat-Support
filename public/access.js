@@ -24,7 +24,6 @@ export function createAccessUI({ api, E, modal, toast }) {
     logoUrl: "",
     launcherIconUrl: "",
     allowLocalFilePreview: false,
-    showHandoffButton: true,
   };
   const modeName = (mode) =>
     ({
@@ -279,7 +278,7 @@ export function createAccessUI({ api, E, modal, toast }) {
         )
         .join(
           "",
-        )}</select></label></div><div class="field"><label>平台智能体<select name="agent_id"><option value="">工作空间默认模型助手</option>${agents.map((a) => `<option value="${a.id}" ${a.id === c.agent_id ? "selected" : ""}>${E(a.name)}</option>`).join("")}</select></label></div><div data-assist>${input("等待人工回复超时（秒；0 表示不回落 AI）", "fallback_timeout", c.fallback_timeout, "number")}</div><p class="small">人工回复、转交和主动接管会停止 AI；工作时间沿用团队管理设置，人工接待模式会在访客发送消息后自动分配在线且未满容量的客服，无人可接待时排队。修改接待策略会终止该平台正在生成的 AI 回复。</p></section><section data-platform-section="appearance"><h3>组件外观与欢迎语</h3><div class="field"><label><input type="checkbox" name="showHandoffButton" ${w.showHandoffButton ? "checked" : ""}> 显示联系人工按钮</label><p class="small">关闭后，访客会话窗口不显示联系人工按钮。</p></div><div class="platform-theme-colors">${input("浅色模式主题色", "themeColorLight", w.themeColorLight || w.themeColor, "color")}${input("深色模式主题色", "themeColorDark", w.themeColorDark || w.themeColor, "color")}</div><div class="field"><label>语言跟随方式<select name="language">${Object.entries(
+        )}</select></label></div><div class="field"><label>平台智能体<select name="agent_id"><option value="">工作空间默认模型助手</option>${agents.map((a) => `<option value="${a.id}" ${a.id === c.agent_id ? "selected" : ""}>${E(a.name)}</option>`).join("")}</select></label></div><div data-assist>${input("等待人工回复超时（秒；0 表示不回落 AI）", "fallback_timeout", c.fallback_timeout, "number")}</div><p class="small">人工回复、转交和主动接管会停止 AI；工作时间沿用团队管理设置，人工接待模式会在访客发送消息后自动分配在线且未满容量的客服，无人可接待时排队。修改接待策略会终止该平台正在生成的 AI 回复。</p></section><section data-platform-section="appearance"><h3>组件外观与欢迎语</h3><div class="platform-theme-colors">${input("浅色模式主题色", "themeColorLight", w.themeColorLight || w.themeColor, "color")}${input("深色模式主题色", "themeColorDark", w.themeColorDark || w.themeColor, "color")}</div><div class="field"><label>语言跟随方式<select name="language">${Object.entries(
         { auto: "跟随网页 / 客户端", "zh-CN": "简体中文", en: "English" },
       )
         .map(
@@ -322,7 +321,6 @@ export function createAccessUI({ api, E, modal, toast }) {
             logoUrl: f.logoUrl.trim() || uploadedLogo,
             launcherIconUrl: f.launcherIconUrl.trim() || uploadedIcon,
             allowLocalFilePreview: !!f.allowLocalFilePreview,
-            showHandoffButton: !!f.showHandoffButton,
             titleZh: w.titleZh || "",
             titleEn: w.titleEn || "",
           },
@@ -551,7 +549,6 @@ export function createAccessUI({ api, E, modal, toast }) {
         {
           type: "fastcat:preview-config",
           config: {
-            showHandoffButton: form.elements.showHandoffButton.checked,
 
             themeColor: form.elements.themeColorLight.value,
             themeColorLight: form.elements.themeColorLight.value,

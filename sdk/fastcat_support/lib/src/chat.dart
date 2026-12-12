@@ -108,7 +108,7 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
   Color get _primary => supportColor(_colorConfiguration,
       brightness: Theme.of(context).brightness);
   String? _themeMode, _language, _welcomeZh, _welcomeEn;
-  bool _showHandoff = true, _sound = true;
+  bool _sound = true;
   final _avatarBytes = <String, Uint8List>{};
   bool _scrollAfterSend = false;
   final _attachmentPreviews = <String, Uint8List>{};
@@ -124,7 +124,6 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
       final appearance = config['widget'] as Map? ?? const {};
       _themeMode = appearance['theme'] as String?;
       _language = appearance['language'] as String?;
-      _showHandoff = appearance['showHandoffButton'] != false;
       _welcomeZh = appearance['welcomeMessageZh'] as String? ??
           appearance['welcomeMessage'] as String?;
       _welcomeEn = appearance['welcomeMessageEn'] as String?;
@@ -781,21 +780,6 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
                       client: widget.client,
                       english: _t('中文', 'English') == 'English',
                       onActivity: _observeAssistance),
-                if (!widget.showHeader && _showHandoff)
-                  Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                          onPressed: _closed
-                              ? null
-                              : () async {
-                                  try {
-                                    await widget.client.requestHuman();
-                                  } catch (e) {
-                                    if (mounted)
-                                      setState(() => _error = e.toString());
-                                  }
-                                },
-                          child: Text(_t("联系人工", "Talk to a person")))),
                 if (_connection == FastCatConnectionStatus.connecting ||
                     _connection == FastCatConnectionStatus.reconnecting)
                   Padding(

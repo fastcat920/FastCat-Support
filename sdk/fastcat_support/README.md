@@ -64,7 +64,6 @@ Scaffold(
 final requestId = FastCatClient.newClientId();
 await support.sendText('需要帮助', clientId: requestId);
 // 网络失败且结果未知时，保留同一内容与 requestId 重试。
-await support.requestHuman();
 final page = await support.messages(after: 0, limit: 200);
 await support.acknowledge(deliveredSeq: 12, readSeq: 10);
 ```
@@ -135,7 +134,7 @@ SDK 使用 Flutter 组件绘制聊天界面，不使用 WebView。客户端直�
 
 ## 0.19：网页风格与消息通知
 
-保持 Flutter 原生组件。采用紧凑标题栏、客服头像和名称、气泡内时间与已读状态、圆角输入区及图标操作。中文/英文标题和联系人工按钮开关读取后台配置。
+保持 Flutter 原生组件。采用紧凑标题栏、客服头像和名称、气泡内时间与已读状态、圆角输入区及图标操作。中文/英文标题读取后台配置。
 
 客户端可订阅：
 

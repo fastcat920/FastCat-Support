@@ -665,6 +665,7 @@ test("AI queue, transfer, manual reply, visitor follow-up and return to AI", asy
   await send(v,"转人工");
   const row = await list("all");
   assert.equal(row.needsHandoff,1);
+  assert.equal(row.unreadCount,1);
   assert.equal(row.awaitingReply,1);
   const events = (await call("/notifications?after="+cursor)).data.items.filter(m=>m.conversationId===v.id);
   assert.equal(events.length,1);
@@ -695,10 +696,19 @@ test("queued handoff generates a new notification cursor when capacity becomes a
   for (const member of (await call("/members")).data) {
     await call("/service/members/" + member.id, "PATCH", {availability:"offline", capacity:1});
   }
-  const visitor = await start();
-  await call("/widget/handoff","POST",{id:visitor.id},{Authorization:"Bearer "+visitor.token});
+  const channel = (await call("/access/channels","POST",{
+    type:"web",name:"转接排队",title:"AI",enabled:true,origins:[],ai_mode:"auto",
+  })).data;
+  const visitor = await start(channel.public_key);
+  await send(visitor,"转人工");
+  await send(visitor,"转人工");
+  const unread = async () => (await call("/conversations?assignee=all")).data
+    .find(item => item.id === visitor.id).unreadCount;
+  assert.equal(await unread(), 1);
   const before = await detail(visitor);
   assert.equal(before.conversation.handoff_pending,1);
+  assert.equal(before.messages.filter(m => m.role === "visitor").length, 1);
+  assert.equal(before.messages.at(-1).source, "system");
   const baseline = (await call("/notifications")).data.cursor;
   await call("/service/members/"+admin.id,"PATCH",{availability:"available",capacity:100});
   for (let i=0; i<30; i++) {
@@ -708,6 +718,10 @@ test("queued handoff generates a new notification cursor when capacity becomes a
   const after = await detail(visitor);
   assert.equal(after.conversation.assignee, admin.id);
   assert.equal(after.messages.length,before.messages.length);
+  assert.equal(await unread(), 1);
+  const seq = after.messages.at(-1).seq;
+  await call("/conversations/"+visitor.id+"/receipts","POST",{deliveredSeq:seq, readSeq:seq});
+  assert.equal(await unread(), 0);
   const feed = (await call("/notifications?after="+baseline)).data;
   const assigned = feed.items.filter(item=>item.conversationId===visitor.id);
   assert.equal(assigned.length,1);

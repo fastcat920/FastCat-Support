@@ -43,8 +43,6 @@ window.addEventListener("message", (event) => {
   )
     return;
   const value = event.data.config || {};
-  document.querySelector("#widget-handoff").hidden =
-    value.showHandoffButton === false;
   const appearance = resolveAppearance(
     value,
     { language: value.hostLanguage, theme: value.hostTheme },

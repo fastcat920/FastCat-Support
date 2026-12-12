@@ -142,7 +142,7 @@ test("visitor API supports shared web/SDK keys and SDK origin CORS while staff A
         auth,
       )
     ).status,
-    200,
+    404,
   );
   assert.equal(
     (

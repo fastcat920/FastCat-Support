@@ -280,7 +280,6 @@ class FastCatClient {
             w[key] == '' ||
             (w[key] is String &&
                 RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(w[key]))) &&
-        (w['showHandoffButton'] == null || w['showHandoffButton'] is bool) &&
         ['welcomeMessage', 'welcomeMessageZh', 'welcomeMessageEn']
             .every((key) => w[key] == null || w[key] is String);
   }
@@ -420,11 +419,6 @@ class FastCatClient {
     return _json('/messages',
         method: 'POST',
         body: {'id': conversationId, 'body': text, 'clientId': clientId});
-  }
-
-  Future<Map<String, dynamic>> requestHuman() {
-    _requireSession();
-    return _json('/handoff', method: 'POST', body: {'id': conversationId});
   }
 
   Future<Map<String, dynamic>> acknowledge(

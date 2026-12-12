@@ -347,7 +347,6 @@ void main() {
     await c.sendAttachment(Uint8List.fromList([1, 2, 3]),
         filename: '文件.txt', clientId: 'attachment_client_id');
     await c.acknowledge(deliveredSeq: 3, readSeq: 2);
-    await c.requestHuman();
   });
   test(
       'watch paginates by server cursor and never sends read receipts implicitly',

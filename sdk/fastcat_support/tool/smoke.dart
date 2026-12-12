@@ -17,14 +17,13 @@ Future<void> main(List<String> args) async {
     if (retry['duplicate'] != true) throw StateError('Deduplication failed');
     await client.sendAttachment(Uint8List.fromList('SDK file'.codeUnits),
         filename: 'sdk.txt', clientId: FastCatClient.newClientId());
-    await client.requestHuman();
     final page = await client.messages();
     if ((page['messages'] as List).length < 2)
       throw StateError('Messages missing');
     final seq = page['nextCursor'] as int;
     await client.acknowledge(deliveredSeq: seq, readSeq: seq);
     print(
-        'Dart HTTP integration passed: start, text, deduplication, attachment, handoff, history, receipts.');
+        'Dart HTTP integration passed: start, text, deduplication, attachment, history, receipts.');
   } finally {
     client.close();
   }

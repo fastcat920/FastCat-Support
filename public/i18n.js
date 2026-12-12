@@ -219,8 +219,6 @@ export const english = {
   "连接中…": "Connecting…",
   "重新连接中…": "Reconnecting…",
   在线客服: "Support",
-  联系人工: "Talk to a person",
-  已请求人工: "Human support requested",
   联系客服: "Contact support",
   关闭客服: "Close support",
   客服暂不可用: "Support unavailable",

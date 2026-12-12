@@ -28,8 +28,7 @@ export function validConfiguration(data) {
     !Array.isArray(w) &&
     /^#[0-9a-f]{6}$/i.test(w.themeColor || "") &&
     (w.language == null || ["auto", "zh-CN", "en"].includes(w.language)) &&
-    (w.theme == null || ["auto", "light", "dark"].includes(w.theme)) &&
-    (w.showHandoffButton == null || typeof w.showHandoffButton === "boolean")
+    (w.theme == null || ["auto", "light", "dark"].includes(w.theme))
   );
 }
 export function saveConfiguration(key, data, storage, now = Date.now()) {

@@ -25,7 +25,6 @@ class FakeClient extends FastCatClient {
   @override
   Stream<int> get readCursorStream => reads.stream;
   final sent = <String>[];
-  bool handoff = false;
   int read = 0;
   @override
   Stream<Map<String, dynamic>> watch(
@@ -49,11 +48,7 @@ class FakeClient extends FastCatClient {
     return {'ok': true};
   }
 
-  @override
-  Future<Map<String, dynamic>> requestHuman() async {
-    handoff = true;
-    return {'ok': true};
-  }
+
 }
 
 class DelayedConfigurationClient extends FakeClient {
@@ -495,7 +490,7 @@ void main() {
     c.close();
   });
   testWidgets(
-      'chat renders messages, retries same send, and requests human support',
+      'chat renders messages and retries same send without a handoff button',
       (tester) async {
     final client = FakeClient();
     await tester.pumpWidget(MaterialApp(
