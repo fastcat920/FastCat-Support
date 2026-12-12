@@ -665,17 +665,52 @@ test("AI queue, transfer, manual reply, visitor follow-up and return to AI", asy
   await send(v,"转人工");
   const row = await list("all");
   assert.equal(row.needsHandoff,1);
+  assert.equal(row.awaitingReply,1);
   const events = (await call("/notifications?after="+cursor)).data.items.filter(m=>m.conversationId===v.id);
   assert.equal(events.length,1);
   assert.equal(events[0].handoffReason,"访客请求人工");
   await call("/conversations/"+v.id+"/messages","POST",{body:"您好"});
   assert.equal((await list("mine")).status,"pending");
+  const ongoing = async () => {
+    const page = (await call("/conversations?paged=1&status=active&limit=100")).data;
+    assert.equal(page.total, page.counts.open + page.counts.pending);
+    assert.ok(page.items.every(row => ["open","pending"].includes(row.status)));
+    return page.items.find(row => row.id === v.id);
+  };
+  assert.equal((await ongoing()).status, "pending");
+  assert.equal((await ongoing()).awaitingReply, 0);
   await send(v,"还有问题","visitor_message_0002");
   const next = await list("mine");
   assert.equal(next.status,"open");
+  assert.equal((await ongoing()).status, "open");
+  assert.equal(next.awaitingReply,0);
   assert.equal(next.hasHumanReply,1);
   assert.equal(next.needsHandoff,0);
   const resume = await call("/conversations/"+v.id+"/resume-ai","POST",{expectedRevision:next.revision});
   assert.equal(resume.status,200);
   assert.equal((await list("ai")).unreadCount,0);
+});
+
+test("queued handoff generates a new notification cursor when capacity becomes available", async () => {
+  for (const member of (await call("/members")).data) {
+    await call("/service/members/" + member.id, "PATCH", {availability:"offline", capacity:1});
+  }
+  const visitor = await start();
+  await call("/widget/handoff","POST",{id:visitor.id},{Authorization:"Bearer "+visitor.token});
+  const before = await detail(visitor);
+  assert.equal(before.conversation.handoff_pending,1);
+  const baseline = (await call("/notifications")).data.cursor;
+  await call("/service/members/"+admin.id,"PATCH",{availability:"available",capacity:100});
+  for (let i=0; i<30; i++) {
+    if ((await detail(visitor)).conversation.assignee === admin.id) break;
+    await delay(100);
+  }
+  const after = await detail(visitor);
+  assert.equal(after.conversation.assignee, admin.id);
+  assert.equal(after.messages.length,before.messages.length);
+  const feed = (await call("/notifications?after="+baseline)).data;
+  const assigned = feed.items.filter(item=>item.conversationId===visitor.id);
+  assert.equal(assigned.length,1);
+  assert.equal(assigned[0].assignment,true);
+  assert.equal((await call("/notifications?after="+feed.cursor)).data.items.length,0);
 });

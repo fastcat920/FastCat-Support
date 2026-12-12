@@ -8,6 +8,7 @@ function setup(transport) {
     `CREATE TABLE users(id TEXT,role TEXT,active INTEGER); CREATE TABLE sessions(token TEXT,user_id TEXT,expires INTEGER); CREATE TABLE conversations(id TEXT,assignee TEXT); CREATE TABLE messages(id TEXT,conversation_id TEXT,role TEXT,read_at TEXT); INSERT INTO users VALUES('a','admin',1),('b','agent',1); INSERT INTO sessions VALUES('sa','a',9999999999999),('sb','b',9999999999999); INSERT INTO conversations VALUES('c','a'),('unassigned',NULL);`,
   );
   db.exec("ALTER TABLE conversations ADD COLUMN automation_mode TEXT DEFAULT 'human'; ALTER TABLE conversations ADD COLUMN status TEXT DEFAULT 'open'");
+  db.exec("CREATE TABLE staff_feed(id TEXT PRIMARY KEY, conversation_id TEXT, recipient TEXT)");
   const push = createPush(db, { transport, clock: () => 100000 });
   const api = async (userId, method, data) => {
     let output;
@@ -141,4 +142,30 @@ test("AI is silent and a handoff sends one staff alert", async () => {
   assert.equal(sent.length,1);
   assert.equal(sent[0].aps.badge,1);
   assert.equal(sent[0].messageId,"transfer");
+});
+
+test("a delayed assignment alerts only its recipient once without a new visitor message", async () => {
+  const sent = [];
+  const { db, push, api } = setup({
+    configured: true,
+    send: async (device, payload) => {
+      sent.push({ device, payload });
+      return { status: 200 };
+    },
+  });
+  await api("a", "PUT", { deviceId, token, environment: "sandbox" });
+  await api("b", "PUT", { deviceId: "installation_second", token: "b".repeat(64), environment: "sandbox" });
+  db.exec("INSERT INTO staff_feed VALUES('assignment-1','c','a')");
+  push.observe("c");
+  push.observe("c");
+  await push.drain();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].device.user_id, "a");
+  assert.equal(sent[0].payload.messageId, "assignment-1");
+  assert.equal(sent[0].payload.aps.badge, 0);
+  db.exec("INSERT INTO staff_feed VALUES('assignment-2','c','a')");
+  push.observe("c");
+  db.exec("UPDATE conversations SET assignee='b' WHERE id='c'");
+  await push.drain();
+  assert.equal(sent.length, 1);
 });

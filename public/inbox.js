@@ -37,7 +37,7 @@ export function createInboxUI({
   const state = {
     active: null,
     filter: {
-      status: "open",
+      status: "active",
       assignee: "all",
       unread: false,
       handoffPending: false,
@@ -172,7 +172,7 @@ export function createInboxUI({
       media.clear();
       uploadIds.clear();
       state.filter = {
-        status: "open",
+        status: "active",
         assignee: "all",
         priority: "all",
         unread: false,
@@ -189,6 +189,7 @@ export function createInboxUI({
         const f = JSON.parse(localStorage.getItem("fc_inbox_" + me.id) || "{}");
         for (const key of ["status", "assignee", "unread", "handoffPending"])
           if (Object.hasOwn(f, key)) state.filter[key] = f[key];
+        if (["open","pending"].includes(state.filter.status)) state.filter.status = "active";
       } catch {}
     }
   }
@@ -201,8 +202,7 @@ export function createInboxUI({
     state.members = members;
     document.querySelector("#view").innerHTML =
       `<div class="inbox inbox-v3 ${state.active ? "has-chat" : ""}"><section class="conversation-list"><div class="list-head"><div class="panel-head inbox-list-heading"><h2>会话收件箱 <span class="small" id="queue-total"></span></h2><button class="quiet" id="export-conversations" aria-label="导出当前会话筛选" title="导出 CSV">↧</button></div><input id="conversation-search" placeholder="搜索访客、主题或历史消息…" aria-label="搜索会话" value="${E(state.filter.q)}"><div class="queue-scopes"><button data-scope="mine" class="${state.filter.assignee === "mine" ? "active" : ""}">我负责</button><button data-scope="unassigned" class="${state.filter.assignee === "unassigned" ? "active" : ""}">待分配</button><button data-scope="ai" class="${state.filter.assignee === "ai" ? "active" : ""}">AI 接待</button><button data-scope="all" class="${state.filter.assignee === "all" ? "active" : ""}">全部</button></div><div class="tabs inbox-status-tabs">${[
-        ["open", "待处理"],
-        ["pending", "跟进中"],
+        ["active", "进行中"],
         ["closed", "已结束"],
         ["all", "全部"],
       ]
@@ -263,7 +263,7 @@ export function createInboxUI({
     };
     document.querySelector("#reset-filters").onclick = () => {
       state.filter = {
-        status: "open",
+        status: "active",
         assignee: "all",
         unread: false,
         handoffPending: false,
@@ -376,7 +376,7 @@ export function createInboxUI({
         }
       }
       state.total = list.total;
-      state.counts = list.counts;
+      state.counts = { ...list.counts, active: list.counts.open + list.counts.pending };
       for (const id of state.selected)
         if (!state.items.some((c) => c.id === id)) state.selected.delete(id);
       if (state.offset >= list.total && state.offset > 0) {
@@ -389,12 +389,30 @@ export function createInboxUI({
       toast(err.message);
     }
   }
+  function conversationBadge(c) {
+    const closed = c.status === "closed";
+    const ai = c.handlingMode === "ai";
+    const unread = closed || ai ? 0 : c.unreadCount || 0;
+    const tone = closed ? "closed" : ai ? "ai" : c.awaitingReply ? "waiting" : "replied";
+    const state = closed ? "已结束" : ai ? "AI 接待" : c.awaitingReply ? "待回复" : "已回复";
+    const label = (c.needsHandoff ? "转人工，" : "") + state + (unread ? "，" + unread + " 条未读消息" : "");
+    const content = unread ? (unread > 99 ? "99+" : unread) : closed ? "✓" : ai ? "✦" : "→";
+    return `<span class="conversation-badge ${tone}" role="img" aria-label="${E(label)}" title="${E(label)}">${E(String(content))}</span>`;
+  }
   function inboxTime(value) {
     if (!value) return "";
     const date = new Date(value);
-    return date.toDateString() === new Date().toDateString()
-      ? date.toLocaleTimeString("zh-CN", {hour:"2-digit",minute:"2-digit"})
-      : date.toLocaleDateString("zh-CN");
+    const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+    if (minutes < 1) return "刚刚";
+    if (minutes < 60) return minutes + "m";
+    if (minutes < 1440) return Math.floor(minutes / 60) + "h";
+    if (minutes < 10080) return Math.floor(minutes / 1440) + "d";
+    return date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+  }
+  function visitorAvatar(code) {
+    const flag = /^[A-Z]{2}$/.test(code || "")
+      ? String.fromCodePoint(...Array.from(code, letter => letter.charCodeAt(0) + 127397)) : "";
+    return `<span class="visitor-silhouette" aria-hidden="true">${flag ? `<span>${flag}</span>` : ""}</span>`;
   }
   function drawList() {
     if (!isActive() || !document.querySelector("#conversations")) return;
@@ -411,7 +429,7 @@ export function createInboxUI({
       ? state.items
           .map(
             (c) =>
-              `<div class="conversation-row ${state.active === c.id ? "active" : ""} ${state.selected.has(c.id) ? "selected" : ""}"><input type="checkbox" class="conversation-select" data-select="${c.id}" aria-label="选择 ${E(c.name)} 的会话" ${state.selected.has(c.id) ? "checked" : ""}><button class="conversation" data-state="${c.handlingMode === "ai" ? "ai" : c.status}" data-attention="${c.needsHandoff ? "transfer" : c.unreadCount && !c.hasHumanReply ? "first" : ""}" data-conversation="${c.id}"><span class="avatar">${E(c.name[0])}</span><span class="conversation-summary"><span class="conversation-title"><strong>${E(c.name)}</strong><time>${inboxTime(c.latestMessageAt)}</time></span><span class="preview">${c.lastMessageSource === "ai" ? "AI：" : c.lastMessageRole === "agent" && c.lastSenderId === getMe().id ? "我：" : ""}${E(c.preview || c.subject)}</span><span class="conversation-meta"><span class="queue-state">${c.needsHandoff ? "转人工" : c.handlingMode === "ai" ? "AI 接待" : statusNames[c.status]}</span><span>${E(c.assigneeName || (c.automation_mode === "ai" ? "AI 助手" : "未分配"))}</span>${["high", "urgent"].includes(c.priority) ? `<span class="priority-pill ${c.priority}">${priorityNames[c.priority]}</span>` : ""}${c.unreadCount ? `<span class="unread-count">${c.unreadCount}</span>` : ""}</span></span></button></div>`,
+              `<div class="conversation-row ${state.active === c.id ? "active" : ""} ${state.selected.has(c.id) ? "selected" : ""}"><input type="checkbox" class="conversation-select" data-select="${c.id}" aria-label="选择 ${E(c.name)} 的会话" ${state.selected.has(c.id) ? "checked" : ""}><button class="conversation" data-state="${c.handlingMode === "ai" ? "ai" : c.status}" data-attention="${c.awaitingReply ? "waiting" : ""}" data-conversation="${c.id}">${visitorAvatar(c.countryCode)}<span class="conversation-summary"><span class="conversation-title"><strong>${E(c.name)}</strong><time>${inboxTime(c.latestMessageAt)}</time></span><span class="conversation-preview-line"><span class="preview">${c.lastMessageSource === "ai" ? "AI：" : c.lastMessageRole === "agent" && c.lastSenderId === getMe().id ? "我：" : ""}${E(c.preview || c.subject)}</span>${conversationBadge(c)}</span><span class="conversation-meta">${["high", "urgent"].includes(c.priority) ? `<span class="priority-pill ${c.priority}">${priorityNames[c.priority]}</span>` : ""}</span></span></button></div>`,
           )
           .join("")
       : '<div class="empty"><strong>暂无匹配会话</strong><p>可以调整筛选条件或等待新的客户咨询。</p></div>';

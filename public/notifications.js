@@ -115,7 +115,7 @@ export function createNotifications({
     if (!prefs.notificationEnabled || permission() !== "granted") return false;
     try {
       const n = new Notification(
-        t(test ? "测试通知" : item.handoffReason ? "请求人工接待" : item.newVisitor ? "新访客咨询" : "收到访客消息"),
+        t(test ? "测试通知" : item.assignment ? "新会话分配" : item.handoffReason ? "请求人工接待" : item.newVisitor ? "新访客咨询" : "收到访客消息"),
         {
           body: test
             ? "通知连接正常"
@@ -224,7 +224,7 @@ export function createNotifications({
             } catch {}
             if (prefs.notificationEnabled && permission() !== "granted")
               toast(
-                (item.handoffReason ? "请求人工接待" : item.newVisitor ? "新访客咨询" : "收到访客消息") +
+                (item.assignment ? "新会话分配" : item.handoffReason ? "请求人工接待" : item.newVisitor ? "新访客咨询" : "收到访客消息") +
                   " · " +
                   item.name,
               );

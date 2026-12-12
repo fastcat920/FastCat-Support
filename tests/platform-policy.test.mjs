@@ -436,7 +436,12 @@ test("human handoff assigns available capacity and waits when every agent is ful
         .get(waiting.id).assignee,
       "",
     );
+    const baseline = x.db.prepare("SELECT max(cursor) n FROM staff_feed").get().n;
     x.db.prepare("UPDATE users SET capacity=2 WHERE id='b'").run();
+    x.service.tick();
+    x.service.tick();
+    const alerts = x.db.prepare("SELECT recipient FROM staff_feed WHERE cursor>? AND conversation_id=?").all(baseline,waiting.id);
+    assert.deepEqual(alerts.map(a => a.recipient), ["b"]);
     x.service.tick();
     assert.equal(
       x.db

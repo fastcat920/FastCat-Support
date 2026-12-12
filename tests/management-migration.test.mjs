@@ -20,6 +20,7 @@ test("waiting for human assignment excludes ordinary, assigned and closed conver
     db.exec(`ALTER TABLE conversations ADD COLUMN automation_mode TEXT DEFAULT 'human';
       ALTER TABLE conversations ADD COLUMN handoff_reason TEXT DEFAULT '';
       ALTER TABLE messages ADD COLUMN source TEXT;
+      ALTER TABLE visitors ADD COLUMN profile TEXT DEFAULT '{}';
       ALTER TABLE messages ADD COLUMN sender_id TEXT;`);
     const result = listConversations(
       db,
