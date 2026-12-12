@@ -1,3 +1,4 @@
+import { panelOrigins, visitorAvatarURL } from "./lib/visitor-avatar.mjs";
 import { createGithubKnowledge } from "./lib/github-knowledge.mjs";
 import { createPushSettings } from "./lib/push-settings.mjs";
 import { createOperations } from "./lib/operations.mjs";
@@ -710,6 +711,9 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/widget/profile" && method === "POST") {
         const old = JSON.parse(c.profile || "{}");
         const profile = cleanVisitorProfile(b.profile ?? {});
+        if (profile.custom && old.custom) {
+          profile.custom = cleanVisitorProfile({ custom: { ...old.custom, ...profile.custom } }).custom;
+        }
         const email = b.email === undefined ? c.email : validateEmail(b.email);
         db.prepare(
           "UPDATE visitors SET email=?,name=?,profile=?,profile_revision=profile_revision+1 WHERE id=?",
@@ -1079,8 +1083,13 @@ const server = http.createServer(async (req, res) => {
         });
         return;
       }
-      if (p === "/api/conversations" && method === "GET")
-        return send(res, 200, listConversations(db, u, url.searchParams));
+      if (p === "/api/conversations" && method === "GET") {
+        const result = listConversations(db, u, url.searchParams);
+        const origins = panelOrigins(db);
+        for (const row of result.items ?? result)
+          row.avatarUrl = visitorAvatarURL(row.avatarUrl, origins);
+        return send(res, 200, result);
+      }
       const visitorProfileRoute = p.match(
         /^\/api\/conversations\/([^/]+)\/visitor-profile$/,
       );
@@ -1155,6 +1164,7 @@ const server = http.createServer(async (req, res) => {
               ...c,
               assignment: service.assignment(c.id),
               profile: JSON.parse(c.profile || "{}"),
+              avatarUrl: visitorAvatarURL(JSON.parse(c.profile || "{}").custom?.avatar_url, panelOrigins(db)),
               assigneeName:
                 db.prepare("SELECT name FROM users WHERE id=?").get(c.assignee)
                   ?.name || "",
@@ -1279,6 +1289,7 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/visitors") {
         const access =
           u.role === "admin" ? "" : " AND (c.assignee='' OR c.assignee=?)";
+        const origins = panelOrigins(db);
         const platforms = db.prepare(
           "SELECT DISTINCT a.name FROM conversations c LEFT JOIN access_channels a ON a.id=c.channel_id WHERE c.visitor_id=?" +
             access,
@@ -1298,6 +1309,7 @@ const server = http.createServer(async (req, res) => {
             .map((v) => ({
               ...v,
               profile: JSON.parse(v.profile || "{}"),
+              avatarUrl: visitorAvatarURL(JSON.parse(v.profile || "{}").custom?.avatar_url, origins),
               platforms: [
                 ...new Set(
                   platforms
@@ -1470,6 +1482,11 @@ const server = http.createServer(async (req, res) => {
     if (!path.startsWith(resolve(root, "public") + "/"))
       return send(res, 403, { error: "禁止访问" });
     try {
+      if (path === resolve(root, "public", "index.html")) {
+        const policy = res.getHeader("Content-Security-Policy");
+        const sources = ["https://cravatar.cn", ...panelOrigins(db)].join(" ");
+        res.setHeader("Content-Security-Policy", policy.replace("img-src 'self'", "img-src 'self' " + sources));
+      }
       const data = readFileSync(path);
       res.writeHead(200, {
         "Cache-Control": "no-cache",

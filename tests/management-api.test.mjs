@@ -532,3 +532,19 @@ test("quick reply categories are independent, validated, renamed together and pr
     200,
   );
 });
+
+test("visitor avatar reaches staff list, conversation and customer record", async () => {
+  const avatar = "https://cravatar.cn/avatar/" + "f".repeat(32) + "?s=64&d=identicon";
+  const email = "avatar-inbox@example.test";
+  const created = await call("/widget/start", "POST",
+    {email, profile: {custom: {avatar_url: avatar}}}, "");
+  const id = created.data.id;
+  assert.ok(id);
+  const list = (await call("/conversations")).data;
+  assert.equal(list.find(c => c.id === id)?.avatarUrl, avatar);
+  assert.equal((await call("/conversations/" + id)).data.conversation.avatarUrl, avatar);
+  const customers = (await call("/visitors")).data;
+  assert.equal(customers.find(v => v.email === email)?.avatarUrl, avatar);
+  const page = await fetch(base + "/");
+  assert.match(page.headers.get("content-security-policy"), /img-src [^;]*https:\/\/cravatar.cn/);
+});

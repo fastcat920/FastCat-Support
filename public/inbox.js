@@ -1,3 +1,8 @@
+document.addEventListener("load", (event) => {
+  const image = event.target;
+  if (image instanceof HTMLImageElement && image.classList.contains("visitor-photo"))
+    image.classList.add("loaded");
+}, true);
 import { createDirectMessages } from "./direct-messages.js";
 import { openAssistance } from "./assistance.js";
 import { withMessageDays } from "./message-days.js";
@@ -409,10 +414,11 @@ export function createInboxUI({
     if (minutes < 10080) return Math.floor(minutes / 1440) + "d";
     return date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
   }
-  function visitorAvatar(code) {
+  function visitorAvatar(code, url) {
+    const photo = url ? `<img class="visitor-photo" referrerpolicy="no-referrer" loading="lazy" alt="" src="${E(url)}">` : "";
     const flag = /^[A-Z]{2}$/.test(code || "")
       ? String.fromCodePoint(...Array.from(code, letter => letter.charCodeAt(0) + 127397)) : "";
-    return `<span class="visitor-silhouette" aria-hidden="true">${flag ? `<span>${flag}</span>` : ""}</span>`;
+    return `<span class="visitor-silhouette" aria-hidden="true">${photo}${flag ? `<span>${flag}</span>` : ""}</span>`;
   }
   function drawList() {
     if (!isActive() || !document.querySelector("#conversations")) return;
@@ -429,7 +435,7 @@ export function createInboxUI({
       ? state.items
           .map(
             (c) =>
-              `<div class="conversation-row ${state.active === c.id ? "active" : ""} ${state.selected.has(c.id) ? "selected" : ""}"><input type="checkbox" class="conversation-select" data-select="${c.id}" aria-label="选择 ${E(c.name)} 的会话" ${state.selected.has(c.id) ? "checked" : ""}><button class="conversation" data-state="${c.handlingMode === "ai" ? "ai" : c.status}" data-attention="${c.awaitingReply ? "waiting" : ""}" data-conversation="${c.id}">${visitorAvatar(c.countryCode)}<span class="conversation-summary"><span class="conversation-title"><strong>${E(c.name)}</strong><time>${inboxTime(c.latestMessageAt)}</time></span><span class="conversation-preview-line"><span class="preview">${c.lastMessageSource === "ai" ? "AI：" : c.lastMessageRole === "agent" && c.lastSenderId === getMe().id ? "我：" : ""}${E(c.preview || c.subject)}</span>${conversationBadge(c)}</span><span class="conversation-meta">${["high", "urgent"].includes(c.priority) ? `<span class="priority-pill ${c.priority}">${priorityNames[c.priority]}</span>` : ""}</span></span></button></div>`,
+              `<div class="conversation-row ${state.active === c.id ? "active" : ""} ${state.selected.has(c.id) ? "selected" : ""}"><input type="checkbox" class="conversation-select" data-select="${c.id}" aria-label="选择 ${E(c.name)} 的会话" ${state.selected.has(c.id) ? "checked" : ""}><button class="conversation" data-state="${c.handlingMode === "ai" ? "ai" : c.status}" data-attention="${c.awaitingReply ? "waiting" : ""}" data-conversation="${c.id}">${visitorAvatar(c.countryCode, c.avatarUrl)}<span class="conversation-summary"><span class="conversation-title"><strong>${E(c.name)}</strong><time>${inboxTime(c.latestMessageAt)}</time></span><span class="conversation-preview-line"><span class="preview">${c.lastMessageSource === "ai" ? "AI：" : c.lastMessageRole === "agent" && c.lastSenderId === getMe().id ? "我：" : ""}${E(c.preview || c.subject)}</span>${conversationBadge(c)}</span><span class="conversation-meta">${["high", "urgent"].includes(c.priority) ? `<span class="priority-pill ${c.priority}">${priorityNames[c.priority]}</span>` : ""}</span></span></button></div>`,
           )
           .join("")
       : '<div class="empty"><strong>暂无匹配会话</strong><p>可以调整筛选条件或等待新的客户咨询。</p></div>';
@@ -659,7 +665,7 @@ export function createInboxUI({
     if (headerKey !== state.headerKey) {
       state.headerKey = headerKey;
       document.querySelector("#chat-head").innerHTML =
-        `<div class="chat-heading"><button class="quiet chat-back" id="back-list" aria-label="返回会话列表">←</button><div><strong>${E(c.name)} <span class="badge neutral">${statusNames[c.status]}</span></strong><button class="quiet small" id="edit-subject" title="编辑主题">${E(c.subject)} ✎</button>${c.assignment ? `<p class="small" aria-live="polite">${E(c.assignment.label)}${c.assignment.waiting ? " · 排队 " + c.assignment.position + " · 等待 " + Math.floor(c.assignment.waitingSeconds / 60) + " 分钟" : ""}</p>` : ""}</div></div><div class="row chat-actions"><button class="quiet" id="show-visitor">访客资料</button><button id="show-assistance">诊断与修复</button><button id="show-handover">交接与结果</button>${!c.assignee && c.status !== "closed" ? '<button id="claim-conversation" type="button">接入会话</button>' : ""}<select id="chat-owner" aria-label="分配客服">${options(state.members, c.assignee)}</select><select id="chat-status" aria-label="会话状态">${Object.entries(
+        `<div class="chat-heading"><button class="quiet chat-back" id="back-list" aria-label="返回会话列表">←</button>${c.avatarUrl ? visitorAvatar(null, c.avatarUrl) : ""}<div><strong>${E(c.name)} <span class="badge neutral">${statusNames[c.status]}</span></strong><button class="quiet small" id="edit-subject" title="编辑主题">${E(c.subject)} ✎</button>${c.assignment ? `<p class="small" aria-live="polite">${E(c.assignment.label)}${c.assignment.waiting ? " · 排队 " + c.assignment.position + " · 等待 " + Math.floor(c.assignment.waitingSeconds / 60) + " 分钟" : ""}</p>` : ""}</div></div><div class="row chat-actions"><button class="quiet" id="show-visitor">访客资料</button><button id="show-assistance">诊断与修复</button><button id="show-handover">交接与结果</button>${!c.assignee && c.status !== "closed" ? '<button id="claim-conversation" type="button">接入会话</button>' : ""}<select id="chat-owner" aria-label="分配客服">${options(state.members, c.assignee)}</select><select id="chat-status" aria-label="会话状态">${Object.entries(
           statusNames,
         )
           .map(
@@ -866,7 +872,7 @@ export function createInboxUI({
       .querySelector(".inbox")
       .style.setProperty("--visitor-panel-width", `${panelWidth}px`);
     document.querySelector("#visitor-panel").innerHTML =
-      `<div class="visitor-panel-toolbar"><strong>访客资料</strong><details><summary>调整宽度</summary><label for="visitor-panel-width">资料栏宽度</label><input id="visitor-panel-width" type="range" min="280" max="600" step="10" value="${panelWidth}"></details></div><div class="visitor-profile-head"><div class="avatar">${E((c.name || "?")[0])}</div><div><h2>${E(c.name)}</h2><span class="small">${profile.platform ? E(profile.platform) : "访客"} · 访客资料</span></div></div><section class="visitor-info-section"><h3>联系信息</h3><dl><div class="visitor-info-row"><dt>邮箱</dt><dd class="visitor-email"><span>${E(email || "未提供")}</span>${email ? '<button type="button" id="copy-visitor-email" aria-label="复制邮箱" title="复制邮箱"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/></svg></button>' : ""}</dd></div></dl></section>${profileDetails(profile)}<section class="visitor-info-section"><div class="field"><label for="visitor-priority">优先级</label><select id="visitor-priority">${Object.entries(
+      `<div class="visitor-panel-toolbar"><strong>访客资料</strong><details><summary>调整宽度</summary><label for="visitor-panel-width">资料栏宽度</label><input id="visitor-panel-width" type="range" min="280" max="600" step="10" value="${panelWidth}"></details></div><div class="visitor-profile-head">${visitorAvatar(c.countryCode, c.avatarUrl)}<div><h2>${E(c.name)}</h2><span class="small">${profile.platform ? E(profile.platform) : "访客"} · 访客资料</span></div></div><section class="visitor-info-section"><h3>联系信息</h3><dl><div class="visitor-info-row"><dt>邮箱</dt><dd class="visitor-email"><span>${E(email || "未提供")}</span>${email ? '<button type="button" id="copy-visitor-email" aria-label="复制邮箱" title="复制邮箱"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/></svg></button>' : ""}</dd></div></dl></section>${profileDetails(profile)}<section class="visitor-info-section"><div class="field"><label for="visitor-priority">优先级</label><select id="visitor-priority">${Object.entries(
         priorityNames,
       )
         .map(([k, v]) => `<option value="${k}">${v}</option>`)
@@ -951,7 +957,7 @@ export function createInboxUI({
   function visitorDialog(c) {
     const o = modal(
       "访客与会话",
-      `<h3>${E(c.name)}</h3><p class="small">${E(c.email || "未提供邮箱")} · 访客资料</p><div id="dialog-profile-details">${profileDetails(c.profile || {})}</div><div class="row"><button type="button" id="dialog-history">查看历史会话</button><button type="button" id="dialog-edit-profile">编辑用户资料</button></div><div class="field"><label for="dialog-status">状态</label><select name="status" id="dialog-status">${Object.entries(
+      `${visitorAvatar(c.countryCode, c.avatarUrl)}<h3>${E(c.name)}</h3><p class="small">${E(c.email || "未提供邮箱")} · 访客资料</p><div id="dialog-profile-details">${profileDetails(c.profile || {})}</div><div class="row"><button type="button" id="dialog-history">查看历史会话</button><button type="button" id="dialog-edit-profile">编辑用户资料</button></div><div class="field"><label for="dialog-status">状态</label><select name="status" id="dialog-status">${Object.entries(
         statusNames,
       )
         .map(
