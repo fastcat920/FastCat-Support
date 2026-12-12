@@ -52,9 +52,11 @@ for (const type of ["wheel", "touchmove", "pointerdown"]) {
     { passive: true },
   );
 }
+const suppliedEmail = new URLSearchParams(location.hash.slice(1)).get("email");
+if (suppliedEmail) history.replaceState(null, "", location.pathname + location.search);
 let appearanceConfig = {},
   hostAppearance = {},
-  hostVisitor = {},
+  hostVisitor = suppliedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail) ? {email: suppliedEmail.slice(0,254)} : {},
   lastVisitor = "";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 function updateAppearance() {
