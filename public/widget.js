@@ -29,7 +29,10 @@ const root = document.querySelector("#widget-content"),
         })[c],
     );
 const appKey = new URL(location.href).searchParams.get("appKey") || "";
-const storageKey = "fc_visitor" + (appKey ? ":" + appKey : "");
+// The host supplies an opaque login scope to separate accounts in the same tab.
+const requestedScope = new URL(location.href).searchParams.get("sessionScope") || "";
+const sessionScope = /^[a-zA-Z0-9_-]{1,160}$/.test(requestedScope) ? requestedScope : "";
+const storageKey = "fc_visitor" + (appKey ? ":" + appKey : "") + (sessionScope ? ":" + sessionScope : "");
 function widgetURL(path) {
   const u = new URL("/api/widget" + path, location.origin);
   if (appKey) u.searchParams.set("appKey", appKey);
