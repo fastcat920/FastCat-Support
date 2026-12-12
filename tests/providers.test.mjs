@@ -319,3 +319,88 @@ test("multi-agent discussion exchanges opinions and synthesizes; nested collabor
     x.close();
   }
 });
+
+test("diagnostic continuation ends with internal user input and retries 400 as analysis only", async () => {
+  const payloads = [];
+  const x = setup(async (_, options) => {
+    payloads.push(JSON.parse(options.body));
+    if (payloads.length === 1) return Response.json({error:{
+      type:"invalid_request_error", param:"messages",
+      message:"Last message must be user. " + config.key + " customer@example.test"
+    }},{status:400});
+    return openStream("线路超时");
+  });
+  try {
+    x.p.save(config);
+    const runner = createAgentRunner({
+      db:x.db, providers:x.p, knowledge:()=>[],
+      assistance:{state:()=>({
+        device:{online:true,capabilities:["network"],repairCapabilities:["reconnect"]},
+        requests:[{id:"q",capability:"network",status:"succeeded",finished:1000,report:{summary:"probe timeout"}}],
+        repairs:[],
+      })},
+    });
+    const messages = [{role:"user",content:"节点超时"}, {role:"assistant",content:"等待授权"}];
+    const answer = await collect(runner.stream({
+      context:"automatic:c", messages, assistanceBatch:{ids:["q"],allowRepair:true},
+    }));
+    assert.equal(answer,"线路超时");
+    assert.equal(messages.length,2);
+    assert.equal(payloads.length,2);
+    for (const request of payloads) {
+      assert.equal(request.messages.at(-1).role,"user");
+      assert.match(request.messages.at(-1).content,/内部协助事件/);
+      assert.match(JSON.stringify(request.messages),/probe timeout/);
+      assert.match(JSON.stringify(request.messages),/节点超时/);
+    }
+    assert.ok(payloads[0].tools.length);
+    assert.equal(payloads[1].tools,undefined);
+    assert.equal(payloads[1].stream_options,undefined);
+    assert.deepEqual(payloads[1].messages.map(m=>m.role),["system","user"]);
+    const rows=x.db.prepare("SELECT status,error FROM ai_usage ORDER BY rowid").all();
+    assert.deepEqual(rows.map(r=>r.status),["failed","succeeded"]);
+    assert.match(rows[0].error,/400.*invalid_request_error.*末条消息/);
+    assert.doesNotMatch(rows[0].error,/private-secret|customer@example/);
+  } finally { x.close(); }
+});
+
+test("compatibility retries stop on persistent 400 and skip ordinary replies and credential errors",async()=>{
+  for (const [status,followup,expected] of [[400,true,2],[400,false,1],[401,true,1],[503,true,3]]) {
+    let count=0;
+    const x=setup(async()=>{count++;return new Response("private upstream text",{status});});
+    try {
+      x.p.save(config);
+      await assert.rejects(collect(x.p.complete({
+        assistanceFollowup:followup,messages:[{role:"user",content:"test"}],
+      })),e=>e.modelStatus===status&&!e.message.includes("private"));
+      assert.equal(count,expected);
+    } finally {x.close();}
+  }
+});
+
+test("a repair follow-up cannot replay the repair or retry a partial stream",async()=>{
+  let count=0;
+  const x=setup(async(_,options)=>{
+    count++;
+    const body=JSON.parse(options.body);
+    assert.equal(body.tools,undefined);
+    assert.match(JSON.stringify(body),/verified/);
+    assert.equal(body.messages.at(-1).role,"user");
+    return new Response('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n');
+  });
+  try{
+    x.p.save(config);
+    const runner=createAgentRunner({
+      db:x.db,providers:x.p,knowledge:()=>[],
+      assistance:{state:()=>({
+        device:{online:true,capabilities:["basic"],repairCapabilities:["reconnect"]},
+        requests:[],repairs:[{id:"r",operation:"reconnect",status:"succeeded",result:{verified:true}}],
+      })},
+    });
+    await assert.rejects(collect(runner.stream({
+      context:"automatic:c",assistanceBatch:{ids:["r"],allowRepair:false},
+      messages:[{role:"user",content:"重连"},{role:"assistant",content:"等待执行"}],
+    })),/未完成/);
+    assert.equal(count,1);
+  } finally {x.close();}
+});
