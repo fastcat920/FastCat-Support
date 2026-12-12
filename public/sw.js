@@ -1,4 +1,4 @@
-const CACHE = "fastcat-shell-v034-staff-direct-messages-1";
+const CACHE = "fastcat-shell-v034-message-links-1";
 const FILES = [
   "/assistance.js",
   "/configuration-cache.js",

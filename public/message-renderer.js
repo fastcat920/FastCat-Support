@@ -19,12 +19,13 @@ export function createMessageRenderer(MarkdownIt) {
     md = MarkdownIt
       ? new MarkdownIt({
           html: false,
-          linkify: false,
+          linkify: true,
           breaks: true,
           typographer: false,
         })
       : null;
   if (md) {
+    md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
     md.renderer.rules.link_open = (tokens, i, options, env, self) => {
       const t = tokens[i];
       const href = t.attrGet("href") || "";

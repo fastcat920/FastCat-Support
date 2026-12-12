@@ -112,7 +112,7 @@ Launcher 显示已同步、尚未读取的客服/AI 回复角标。点击后进�
 
 ## 0.13 消息展示
 
-FastCatChat 与可独立使用的 FastCatMessageBody 支持 Markdown、rich_text 和 json_render body 信封。结构化按钮将内容填入输入框，由用户确认发送。外链由 onOpenLink 回调交给宿主处理，默认不自动打开；不执行 HTML 或脚本 URL。独立 Dart API 客户端仍返回原始 body。完整协议与边界见项目 docs/FEATURES-V013.md。
+FastCatChat 与可独立使用的 FastCatMessageBody 支持 Markdown、rich_text 和 json_render body 信封。结构化按钮将内容填入输入框，由用户确认发送。点击网页链接时优先调用宿主 onOpenLink，未配置时由系统打开 HTTP 或 HTTPS 链接；不执行 HTML 或脚本 URL。独立 Dart API 客户端仍返回原始 body。完整协议与边界见项目 docs/FEATURES-V013.md。
 
 11 项 Flutter 测试与静态分析通过；真实设备和宿主外链打开行为需宿主自行联调。
 

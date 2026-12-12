@@ -1,10 +1,35 @@
 import 'dart:convert';
+import 'package:markdown/markdown.dart' as md;
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fastcat_support/fastcat_support.dart';
 
 void main() {
+  testWidgets('mixed named and bare links preserve punctuation and callbacks',
+      (tester) async {
+    Uri? opened;
+    const text =
+        '[帮助](https://example.com/help) 官网：https://example.com/a?x=1&y=2，详情见 `https://example.com/code`';
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: FastCatMessageBody(
+                body: text, onOpenLink: (uri) => opened = uri))));
+    final widget = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
+    final html = md.markdownToHtml(text,
+        inlineSyntaxes: widget.inlineSyntaxes!,
+        extensionSet: md.ExtensionSet.gitHubFlavored);
+    expect('<a '.allMatches(html).length, 2);
+    expect(html, contains('>帮助</a>'));
+    expect(html, contains('href="https://example.com/a?x=1&y=2"'));
+    const url = 'https://example.com/a?x=1&y=2';
+    expect(html, contains('>$url</a>，'));
+    widget.onTapLink!(url, url, '');
+    expect(opened.toString(), url);
+    widget.onTapLink!('帮助', 'https://example.com/help', '');
+    expect(opened.toString(), 'https://example.com/help');
+  });
+
   testWidgets(
       'Markdown uses the bounded renderer while visitor text stays plain',
       (tester) async {

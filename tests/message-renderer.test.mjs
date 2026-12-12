@@ -107,3 +107,11 @@ test("notification scenarios distinguish current foreground, other conversations
     true,
   );
 });
+
+test("mixed Markdown and plain URLs preserve targets and skip code", () => {
+  const html = r.render("[查看帮助](https://example.com/help) 官网：https://example.com/a?x=1&y=2，完成。 `https://example.com/code`");
+  assert.equal((html.match(/<a /g) || []).length, 2);
+  assert.match(html, />查看帮助<\/a>/);
+  assert.ok(html.includes('href="https://example.com/a?x=1&amp;y=2"'));
+  assert.ok(html.includes("<code>https://example.com/code</code>"));
+});

@@ -3,7 +3,26 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
-/// Shared Markdown and bounded structured-message view. Links are host controlled.
+import 'package:markdown/markdown.dart' as md;
+import 'package:url_launcher/url_launcher.dart';
+
+// GFM misses URLs following Chinese punctuation and may include the next sentence.
+class _WebLink extends md.InlineSyntax {
+  _WebLink()
+      : super(r'https?://[^\s<>"`。，、！？；：）】》]+(?<![.,!?;:)\]])',
+            caseSensitive: false);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final raw = match[0]!;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return false;
+    parser.addNode(md.Element.text('a', raw)..attributes['href'] = raw);
+    return true;
+  }
+}
+
+/// Shared Markdown and bounded structured-message view.
 class FastCatMessageBody extends StatefulWidget {
   final String body;
   final bool plain;
@@ -38,20 +57,36 @@ class _FastCatMessageBodyState extends State<FastCatMessageBody> {
         : null;
   }
 
-  void link(String raw) {
+  Future<void> link(String raw) async {
     if (raw.startsWith('msg://')) {
       try {
         widget.onMessage?.call(Uri.decodeComponent(raw.substring(6)));
       } catch (_) {}
     } else {
       final u = safeUrl(raw);
-      if (u != null) widget.onOpenLink?.call(u);
+      if (u == null) return;
+      if (widget.onOpenLink != null) {
+        widget.onOpenLink!(u);
+        return;
+      }
+      if (!['http', 'https'].contains(u.scheme) || u.host.isEmpty) return;
+      try {
+        if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {
+        // The host may not have registered a browser.
+      }
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(_t('无法打开链接', 'Unable to open link'))),
+        );
+      }
     }
   }
 
   Widget markdown(String text) => MarkdownBody(
       data: text.length > 20000 ? text.substring(0, 20000) : text,
       selectable: true,
+      inlineSyntaxes: [_WebLink()],
       onTapLink: (text, href, title) {
         if (href != null) link(href);
       },

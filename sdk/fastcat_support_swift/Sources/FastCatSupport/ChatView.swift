@@ -392,24 +392,25 @@
         ).background(primary.opacity(0.12))
       }.frame(width: 28, height: 28).clipShape(Circle())
     }
+    private static let linkDetector = try? NSDataDetector(
+      types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     private func markdown(_ text: String) -> AttributedString {
       var value =
         (try? AttributedString(
           markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
         ?? AttributedString(text)
-      if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-      {
-        let ns = text as NSString
-        if value.characters.count == text.count {
-          for match in detector.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            if let range = Range(match.range, in: text),
-              let a = AttributedString.Index(range.lowerBound, within: value),
-              let b = AttributedString.Index(range.upperBound, within: value), let url = match.url,
-              ["https", "http"].contains(url.scheme ?? "")
-            {
-              value[a..<b].link = url
-            }
-          }
+      let rendered = String(value.characters)
+      let range = NSRange(rendered.startIndex..., in: rendered)
+      for match in Self.linkDetector?.matches(in: rendered, range: range) ?? [] {
+        guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+          let bounds = Range(match.range, in: rendered),
+          let start = AttributedString.Index(bounds.lowerBound, within: value),
+          let end = AttributedString.Index(bounds.upperBound, within: value)
+        else { continue }
+        let runs = value[start..<end].runs
+        if runs.allSatisfy({ $0.link == nil && $0.inlinePresentationIntent?.contains(.code) != true }) {
+          value[start..<end].link = url
         }
       }
       return value

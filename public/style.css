@@ -4979,3 +4979,10 @@ button[data-model-view].active {
   width: 16px; height: 16px; border-radius: 50%; overflow: hidden;
   font-size: 20px; box-shadow: 0 0 0 2px var(--surface); z-index: 1;
 }
+
+.message-markdown a, .message-rich a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}

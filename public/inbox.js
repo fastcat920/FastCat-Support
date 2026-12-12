@@ -393,7 +393,7 @@ export function createInboxUI({
     const closed = c.status === "closed";
     const ai = c.handlingMode === "ai";
     const unread = closed || ai ? 0 : c.unreadCount || 0;
-    const tone = closed ? "closed" : ai ? "ai" : c.awaitingReply ? "waiting" : "replied";
+    const tone = closed ? "closed" : ai ? "ai" : (unread > 0 || c.awaitingReply) ? "waiting" : "replied";
     const state = closed ? "已结束" : ai ? "AI 接待" : c.awaitingReply ? "待回复" : "已回复";
     const label = (c.needsHandoff ? "转人工，" : "") + state + (unread ? "，" + unread + " 条未读消息" : "");
     const content = unread ? (unread > 99 ? "99+" : unread) : closed ? "✓" : ai ? "✦" : "→";
