@@ -450,7 +450,7 @@ async function refresh() {
         if (record?.preview) URL.revokeObjectURL(record.preview);
         directMessages.delete(message.client_id);
       }
-    const newReply = knownMessages && m.some(x => !knownMessages.has(x.id) && x.role !== "visitor");
+    const newReply = knownMessages && m.some(x => !knownMessages.has(x.id) && x.role !== "visitor" && x.source !== "system");
     knownMessages = new Set(m.map((x) => x.id));
     if (json !== last) {
       last = json;

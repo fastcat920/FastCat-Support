@@ -3087,6 +3087,19 @@ p {
   object-fit: contain;
   border-radius: 8px;
 }
+.conversation-event {
+  align-self: center;
+  margin: 12px auto;
+  padding: 0 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .message-day {
   align-self: center;
   margin: 14px auto;

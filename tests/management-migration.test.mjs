@@ -22,6 +22,9 @@ test("waiting for human assignment excludes ordinary, assigned and closed conver
       ALTER TABLE messages ADD COLUMN source TEXT;
       ALTER TABLE visitors ADD COLUMN profile TEXT DEFAULT '{}';
       ALTER TABLE messages ADD COLUMN sender_id TEXT;`);
+    db.exec(`INSERT INTO messages(conversation_id,role,source,body,created) VALUES
+      ('waiting','visitor',NULL,'节点超时','2026-01-01'),
+      ('waiting','agent','system','已为您转接人工客服','2026-01-02');`);
     const result = listConversations(
       db,
       { id: "agent", role: "agent" },
@@ -31,6 +34,10 @@ test("waiting for human assignment excludes ordinary, assigned and closed conver
       result.items.map((item) => item.id),
       ["waiting"],
     );
+    assert.equal(result.items[0].preview, "节点超时");
+    assert.equal(result.items[0].latestMessageAt, "2026-01-01");
+    assert.equal(result.items[0].lastMessageRole, "visitor");
+    assert.equal(result.items[0].unreadCount, 1);
     assert.equal(result.total, 1);
     assert.equal(result.counts.all, 1);
   } finally {

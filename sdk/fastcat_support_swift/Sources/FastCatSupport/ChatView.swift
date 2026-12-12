@@ -149,6 +149,15 @@
                     }
                     if message.raw.text("source") == "assistance" {
                       FastCatAssistanceSummary(support: support)
+                    } else if message.raw.text("source") == "system" {
+                      Text(message.body)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 12)
+                        .accessibilityLabel(support.text("系统提示", "System notice") + ", " + message.body)
                     } else {
                       messageRow(message)
                     }

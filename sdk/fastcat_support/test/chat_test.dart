@@ -74,6 +74,32 @@ class ControlledSendClient extends FakeClient {
 }
 
 void main() {
+  testWidgets('system events are centered without a sender or a bubble',
+      (tester) async {
+    final c = FakeClient();
+    await tester.pumpWidget(MaterialApp(
+        home: FastCatChat(client: c, locale: const Locale('zh'))));
+    await tester.pumpAndSettle();
+    const text = '已为您转接人工客服，请稍候。';
+    c.pages.add({
+      'messages': [
+        {'id':'event','seq':1,'role':'agent','source':'system','body':text,
+         'created': DateTime.now().toUtc().toIso8601String()}
+      ],
+      'nextCursor': 1
+    });
+    await tester.pump();
+    await tester.pumpAndSettle();
+    final notice = find.text(text);
+    expect(tester.widget<Text>(notice).textAlign, TextAlign.center);
+    expect(tester.getCenter(notice).dx, closeTo(tester.getCenter(find.byType(FastCatChat)).dx, 1));
+    expect(find.text('系统'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await c.pages.close();
+    await c.reads.close();
+    c.close();
+  });
+
   testWidgets('date separators follow local bubble times across midnight',
       (tester) async {
     final c = FakeClient();

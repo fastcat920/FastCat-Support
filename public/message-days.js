@@ -1,3 +1,5 @@
+import { escapeMessage } from "./message-renderer.js";
+
 export function withMessageDays(
   messages,
   render,
@@ -16,6 +18,9 @@ export function withMessageDays(
           ? `<div class="message-day" role="separator">${date.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" })}</div>`
           : "";
       if (key) previous = key;
+      if (message.source === "system") {
+        return separator + `<div class="conversation-event"><span class="event-text">${escapeMessage(message.body)}</span></div>`;
+      }
       return separator + render(message);
     })
     .join("");

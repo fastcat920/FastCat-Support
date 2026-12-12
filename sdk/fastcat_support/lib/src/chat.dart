@@ -535,13 +535,26 @@ class _FastCatChatState extends State<FastCatChat> with WidgetsBindingObserver {
   }
 
   Widget _message(Map m, {bool last = false}) {
+    if (m['source'] == 'system') {
+      final body = m['body'] as String? ?? '';
+      return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Center(
+              child: Text(body,
+                  semanticsLabel: "${_t('系统提示', 'System notice')}, $body",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: _effectiveTheme(context).colorScheme.onSurfaceVariant))));
+    }
     final own = m['role'] == 'visitor', pending = m['pending'] == true;
     final isImage = m['localBytes'] != null ||
         (m['attachment'] as Map?)?['mime']?.toString().startsWith('image/') ==
             true;
     final name = m['source'] == 'ai'
         ? _t('AI 助手', 'AI assistant')
-        : (m['source'] == 'system' || m['source'] == 'welcome')
+        : m['source'] == 'welcome'
             ? _t('系统', 'System')
             : (m['senderName'] as String? ?? _t('客服', 'Support'));
     final fg = own && !isImage

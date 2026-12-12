@@ -33,3 +33,13 @@ test("invalid dates do not reset groups or change message order", () => {
   assert.equal((html.match(/role="separator"/g) || []).length, 1);
   assert.match(html, /<p>1<\/p><p>2<\/p><p>3<\/p>/);
 });
+test("system events keep date grouping, escape text and bypass bubble rendering", () => {
+  const messages = ["system","ai","manual","welcome"].map(source => ({
+    source, body:"已转接 <script>", created:"2026-12-12T15:44:00Z",
+  }));
+  const html = withMessageDays(messages, m => `<p>${m.source}</p>`);
+  assert.equal((html.match(/role="separator"/g) || []).length, 1);
+  assert.match(html, /conversation-event.*已转接 &lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>|<p>system/);
+  assert.match(html, /<p>ai<\/p><p>manual<\/p><p>welcome<\/p>/);
+});
