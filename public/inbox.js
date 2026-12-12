@@ -805,14 +805,22 @@ export function createInboxUI({
     document.querySelector("#reply").disabled = c.status === "closed";
     document.querySelector("#send-reply").disabled =
       c.status === "closed" || sending.has(id);
-    document.querySelector("#visitor-state").textContent =
-      statusNames[c.status];
-    document.querySelector("#visitor-assignee").textContent =
-      c.assigneeName || "未分配";
+  }
+  function formatVisitorValue(key, value) {
+    const text = String(value).trim();
+    if (key === "traffic_reset_days_left" && /^-?\d+$/.test(text)) return text + " 天";
+    if (key !== "plan_expired_at" || !/T.*(Z|[+-]\d\d:\d\d)$/i.test(text)) return text;
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) return text;
+    const parts = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai", year: "numeric", month: "numeric", day: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(date);
+    const {year, month, day, hour, minute} = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return `${year}年${month}月${day}日 ${hour}:${minute}（北京时间）`;
   }
   function profileDetails(profile = {}) {
     const labels = {
-      externalId: "用户 ID",
       displayName: "姓名",
       phone: "电话",
       company: "公司",
@@ -827,7 +835,7 @@ export function createInboxUI({
       plan_expired_at: "套餐到期时间",
       traffic_used: "已用流量",
       traffic_total: "总流量",
-      traffic_reset_days_left: "距离流量重置天数",
+      traffic_reset_days_left: "距流量重置",
       wallet_balance: "钱包余额",
       commission_balance: "佣金余额",
       user_ip: "用户 IP",
@@ -842,11 +850,12 @@ export function createInboxUI({
       if (key === "client_version") values.push(profile.appVersion);
       const value = values.find(v => v != null && String(v).trim() !== "");
       if (value === undefined) return "";
-      return `<div class="visitor-info-row"><dt>${label}</dt><dd>${E(String(value))}</dd></div>`;
+      return `<div class="visitor-info-row"><dt>${label}</dt><dd>${E(formatVisitorValue(key, value))}</dd></div>`;
     }).join("");
     return rows ? `<section class="visitor-info-section"><h3>用户资料</h3><dl>${rows}</dl></section>` : "";
   }
   function drawVisitor(c) {
+    const email = c.email?.trim() || "";
     const profile = c.profile || {};
     let panelWidth = 320;
     try {
@@ -857,11 +866,19 @@ export function createInboxUI({
       .querySelector(".inbox")
       .style.setProperty("--visitor-panel-width", `${panelWidth}px`);
     document.querySelector("#visitor-panel").innerHTML =
-      `<div class="visitor-panel-toolbar"><strong>访客资料</strong><details><summary>调整宽度</summary><label for="visitor-panel-width">资料栏宽度</label><input id="visitor-panel-width" type="range" min="280" max="600" step="10" value="${panelWidth}"></details></div><div class="visitor-profile-head"><div class="avatar">${E((c.name || "?")[0])}</div><div><h2>${E(c.name)}</h2><span class="small">${profile.platform ? E(profile.platform) : "访客"} · 访客资料</span></div></div><section class="visitor-info-section"><h3>联系信息</h3><dl><div class="visitor-info-row"><dt>邮箱</dt><dd>${E(c.email || "未提供")}</dd></div><div class="visitor-info-row"><dt>会话状态</dt><dd id="visitor-state"></dd></div><div class="visitor-info-row"><dt>负责客服</dt><dd id="visitor-assignee"></dd></div></dl></section>${profileDetails(profile)}<section class="visitor-info-section"><div class="field"><label for="visitor-priority">优先级</label><select id="visitor-priority">${Object.entries(
+      `<div class="visitor-panel-toolbar"><strong>访客资料</strong><details><summary>调整宽度</summary><label for="visitor-panel-width">资料栏宽度</label><input id="visitor-panel-width" type="range" min="280" max="600" step="10" value="${panelWidth}"></details></div><div class="visitor-profile-head"><div class="avatar">${E((c.name || "?")[0])}</div><div><h2>${E(c.name)}</h2><span class="small">${profile.platform ? E(profile.platform) : "访客"} · 访客资料</span></div></div><section class="visitor-info-section"><h3>联系信息</h3><dl><div class="visitor-info-row"><dt>邮箱</dt><dd class="visitor-email"><span>${E(email || "未提供")}</span>${email ? '<button type="button" id="copy-visitor-email" aria-label="复制邮箱" title="复制邮箱"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/></svg></button>' : ""}</dd></div></dl></section>${profileDetails(profile)}<section class="visitor-info-section"><div class="field"><label for="visitor-priority">优先级</label><select id="visitor-priority">${Object.entries(
         priorityNames,
       )
         .map(([k, v]) => `<option value="${k}">${v}</option>`)
         .join("")}</select></div></section>`;
+    document.querySelector("#copy-visitor-email")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(email);
+        toast("已复制");
+      } catch {
+        toast("复制失败，请手动复制邮箱");
+      }
+    });
     document.querySelector("#visitor-panel-width").oninput = (event) => {
       const width = event.target.value;
       document

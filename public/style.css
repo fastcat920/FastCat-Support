@@ -3914,6 +3914,28 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
   gap: 8px;
   padding: 6px 0;
 }
+.visitor-info-row:has(.visitor-email) {
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+}
+.visitor-email {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#copy-visitor-email {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+#copy-visitor-email:hover { color: inherit; }
 .inbox-v3 .visitor-info-row dt {
   margin: 0;
   color: var(--muted);

@@ -134,7 +134,9 @@ test("automatic replies and staff drafts prefer current profile values and fall 
       const data = JSON.parse(context.split("\n")[1]);
       assert.deepEqual(data.business, fields);
       assert.equal(data.appVersion, "3.6.2");
-      assert.doesNotMatch(context, /旧套餐|private-credential/);
+      assert.doesNotMatch(context, /旧套餐|private-credential|注明来源为客户端上报/);
+      assert.match(context, /默认不提数据来源/);
+      assert.match(context, /用户主动询问来源，或资料存在冲突需要核实/);
     }
   } finally {
     db.close();
