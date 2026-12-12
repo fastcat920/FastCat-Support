@@ -647,3 +647,35 @@ test("visitor push endpoints authenticate conversation and accept APNs registrat
   r = await call("/widget/push/status?id=" + v.id);
   assert.equal(r.status, 403);
 });
+
+test("AI queue, transfer, manual reply, visitor follow-up and return to AI", async () => {
+  const platform = (await call("/access/channels","POST",{
+    type:"web",name:"队列测试",title:"AI",enabled:true,origins:[],ai_mode:"auto",
+  })).data;
+  const v = await start(platform.public_key);
+  const list = async scope => (await call("/conversations?assignee="+scope)).data.find(c=>c.id===v.id);
+  assert.equal((await list("ai")).handlingMode,"ai");
+  assert.equal(await list("unassigned"),undefined);
+  for (const member of (await call("/members")).data) {
+    await call("/service/members/" + member.id, "PATCH", {
+      availability: member.id === admin.id ? "available" : "offline", capacity: 100,
+    });
+  }
+  const cursor = (await call("/notifications")).data.cursor;
+  await send(v,"转人工");
+  const row = await list("all");
+  assert.equal(row.needsHandoff,1);
+  const events = (await call("/notifications?after="+cursor)).data.items.filter(m=>m.conversationId===v.id);
+  assert.equal(events.length,1);
+  assert.equal(events[0].handoffReason,"访客请求人工");
+  await call("/conversations/"+v.id+"/messages","POST",{body:"您好"});
+  assert.equal((await list("mine")).status,"pending");
+  await send(v,"还有问题","visitor_message_0002");
+  const next = await list("mine");
+  assert.equal(next.status,"open");
+  assert.equal(next.hasHumanReply,1);
+  assert.equal(next.needsHandoff,0);
+  const resume = await call("/conversations/"+v.id+"/resume-ai","POST",{expectedRevision:next.revision});
+  assert.equal(resume.status,200);
+  assert.equal((await list("ai")).unreadCount,0);
+});

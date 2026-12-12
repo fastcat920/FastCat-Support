@@ -92,7 +92,7 @@ test("readiness exposes version without credentials; admin status is protected",
   assert.equal(denied.status, 401);
   const db = new DatabaseSync(path);
   db.exec(
-    "INSERT INTO users(id,name,email,password,role,active) VALUES('staff','客服','staff@example.test','none','agent',1);INSERT INTO sessions VALUES('staff-session','staff',9999999999999)",
+    "INSERT INTO users(id,name,email,password,role,active) VALUES('staff','客服','staff@example.test','none','agent',1);INSERT INTO sessions(token,user_id,expires) VALUES('staff-session','staff',9999999999999)",
   );
   db.close();
   assert.equal(

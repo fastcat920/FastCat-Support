@@ -17,6 +17,10 @@ test("waiting for human assignment excludes ordinary, assigned and closed conver
         ('assigned','v','open','other','normal','2026-01-01','已分配',1),
         ('closed','v','closed','','normal','2026-01-01','已结束',1);`);
     const params = new URLSearchParams({ handoffPending: "1", paged: "1" });
+    db.exec(`ALTER TABLE conversations ADD COLUMN automation_mode TEXT DEFAULT 'human';
+      ALTER TABLE conversations ADD COLUMN handoff_reason TEXT DEFAULT '';
+      ALTER TABLE messages ADD COLUMN source TEXT;
+      ALTER TABLE messages ADD COLUMN sender_id TEXT;`);
     const result = listConversations(
       db,
       { id: "agent", role: "agent" },

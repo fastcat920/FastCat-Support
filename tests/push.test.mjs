@@ -7,6 +7,7 @@ function setup(transport) {
   db.exec(
     `CREATE TABLE users(id TEXT,role TEXT,active INTEGER); CREATE TABLE sessions(token TEXT,user_id TEXT,expires INTEGER); CREATE TABLE conversations(id TEXT,assignee TEXT); CREATE TABLE messages(id TEXT,conversation_id TEXT,role TEXT,read_at TEXT); INSERT INTO users VALUES('a','admin',1),('b','agent',1); INSERT INTO sessions VALUES('sa','a',9999999999999),('sb','b',9999999999999); INSERT INTO conversations VALUES('c','a'),('unassigned',NULL);`,
   );
+  db.exec("ALTER TABLE conversations ADD COLUMN automation_mode TEXT DEFAULT 'human'; ALTER TABLE conversations ADD COLUMN status TEXT DEFAULT 'open'");
   const push = createPush(db, { transport, clock: () => 100000 });
   const api = async (userId, method, data) => {
     let output;
@@ -120,4 +121,24 @@ test("disabled APNs retains tasks and registration validates token", async () =>
     "pending",
   );
   db.close();
+});
+
+test("AI is silent and a handoff sends one staff alert", async () => {
+  const sent = [];
+  const { db, push, api } = setup({
+    configured: true,
+    send: async (_, payload) => { sent.push(payload); return {status:200}; },
+  });
+  await api("a","PUT",{deviceId,token,environment:"sandbox"});
+  db.exec("UPDATE conversations SET automation_mode='ai' WHERE id='c'; INSERT INTO messages VALUES('visitor-msg','c','visitor',NULL)");
+  push.observe("c");
+  await push.drain();
+  assert.equal(sent.length,0);
+  db.exec("UPDATE conversations SET automation_mode='human' WHERE id='c'; INSERT INTO messages VALUES('transfer','c','agent',NULL); INSERT INTO staff_handoffs VALUES('transfer','c','人工','now')");
+  push.observe("c");
+  push.observe("c");
+  await push.drain();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].aps.badge,1);
+  assert.equal(sent[0].messageId,"transfer");
 });

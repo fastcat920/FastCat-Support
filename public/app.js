@@ -112,10 +112,19 @@ const providerUI = createProviderUI({ api, E, modal, toast });
 const allowedPage = (p) =>
   me?.role === "admin" ||
   ["inbox", "knowledge", "visitors", "replies", "settings"].includes(p);
+let lastInteraction = Date.now();
+for (const event of ["pointerdown", "keydown", "focus", "wheel"]) {
+  window.addEventListener(event, () => { lastInteraction = Date.now(); }, { passive: true });
+}
 async function api(p, opts = {}) {
   const r = await fetch("/api" + p, {
     ...opts,
-    headers: { "Content-Type": "application/json", ...opts.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(document.visibilityState === "visible" && Date.now() - lastInteraction < 60000
+        ? { "X-FC-Active": "1" } : {}),
+      ...opts.headers,
+    },
   });
   const d = await r.json();
   if (!r.ok) {
@@ -305,7 +314,7 @@ async function invitationScreen(token) {
   }
 }
 function auth(setup) {
-  app.innerHTML = `<main class="login"><section class="login-card"><div class="brand"><span class="mark">F</span>FastCat Support</div><h1>${setup ? "设置管理员账号" : "欢迎回来"}</h1><p class="muted">${setup ? "首次部署，请设置管理员姓名、登录邮箱和密码。此步骤仅需完成一次。" : "登录以继续为客户提供帮助。"}</p><form>${setup ? field("name", "你的姓名", "请输入姓名") : ""}${field("email", "邮箱", "name@company.com", "email")}${field("password", "密码", setup ? "至少 10 位" : "请输入密码", "password")}${setup ? field("confirmPassword", "确认密码", "再次输入密码", "password") : ""}${setup ? "" : '<label class="small"><input type="checkbox" name="rememberMe">30 天内保持登录</label><p class="small muted">账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。</p>'}<p class="error" id="auth-error" role="alert"></p><button class="primary">${setup ? "创建管理员并进入工作台" : "登录工作台"}</button></form><p class="small">FastCat Support · 让服务更进一步</p></section></main>`;
+  app.innerHTML = `<main class="login"><section class="login-card"><div class="brand"><span class="mark">F</span>FastCat Support</div><h1>${setup ? "设置管理员账号" : "欢迎回来"}</h1><p class="muted">${setup ? "首次部署，请设置管理员姓名、登录邮箱和密码。此步骤仅需完成一次。" : "登录以继续为客户提供帮助。"}</p><form>${setup ? field("name", "你的姓名", "请输入姓名") : ""}${field("email", "邮箱", "name@company.com", "email")}${field("password", "密码", setup ? "至少 10 位" : "请输入密码", "password")}${setup ? field("confirmPassword", "确认密码", "再次输入密码", "password") : ""}${setup ? "" : '<label class="small"><input type="checkbox" name="rememberMe">保持登录（连续 15 天未使用后过期）</label><p class="small muted">账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。</p>'}<p class="error" id="auth-error" role="alert"></p><button class="primary">${setup ? "创建管理员并进入工作台" : "登录工作台"}</button></form><p class="small">FastCat Support · 让服务更进一步</p></section></main>`;
   if (!setup && sessionStorage.getItem("fc-login-expired")) {
     app.querySelector("#auth-error").textContent = "登录已过期，请重新登录";
     sessionStorage.removeItem("fc-login-expired");

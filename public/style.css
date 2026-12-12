@@ -4906,3 +4906,16 @@ button[data-model-view].active {
 .push-config-card .row {
   flex-wrap: wrap;
 }
+
+.conversation-row:not(.active) .conversation[data-attention="transfer"] { background: rgba(235, 70, 65, .1); }
+.conversation-row:not(.active) .conversation[data-attention="first"] { background: rgba(240, 145, 25, .1); }
+.conversation .queue-state { color: #ad6200; font-weight: 600; }
+.conversation[data-state="pending"] .queue-state { color: #3684de; }
+.conversation[data-state="closed"] .queue-state { color: inherit; }
+.conversation[data-state="closed"] .conversation-summary { opacity: .74; }
+.conversation[data-attention="transfer"] .queue-state { color: #d64242; }
+.conversation[data-state="ai"] .queue-state { color: #9570eb; }
+.inbox-v3 .queue-scopes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.inbox-v3 .queue-scopes button { padding-inline: 2px; white-space: nowrap; }
+.queue-scopes small { margin-left: 3px; font-size: 11px; color: #e34949; }
+.queue-scopes [data-scope="ai"] small { color: inherit; opacity: .75; }

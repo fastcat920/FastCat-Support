@@ -22,7 +22,7 @@ export const english = {
   确认撤下知识: "Confirm removal from knowledge",
   查看带行号源码: "View source with line numbers",
 
-  "30 天内保持登录": "Keep me signed in for 30 days",
+  "保持登录（连续 15 天未使用后过期）": "Keep me signed in until 15 days of inactivity",
   "账号密码可由浏览器安全保存并自动填充，请勿在公用设备保持登录。":
     "Your browser can save and autofill your credentials. Do not stay signed in on shared devices.",
   "登录已过期，请重新登录": "Your session has expired. Please sign in again.",

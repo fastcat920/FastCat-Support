@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 
-test("remembered login uses matching 30-day cookie and database expiry; default stays 24h and logout revokes", async () => {
+test("remembered login uses matching sliding 15-day cookie and database expiry; default stays 24h and logout revokes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fc-login-"));
   const child = spawn(process.execPath, ["server.mjs"], {
     env: {
@@ -47,7 +47,7 @@ test("remembered login uses matching 30-day cookie and database expiry; default 
     db = new DatabaseSync(join(dir, "test.db"));
     for (const [rememberMe, seconds] of [
       [false, 86400],
-      [true, 2592000],
+      [true, 1296000],
       ["true", 86400],
     ]) {
       const before = Date.now();
@@ -65,6 +65,26 @@ test("remembered login uses matching 30-day cookie and database expiry; default 
         row.expires >= before + seconds * 1000 &&
           row.expires <= Date.now() + seconds * 1000,
       );
+      const headers = { Cookie: cookie.split(";")[0] };
+      const nearExpiry = Date.now() + 120000;
+      db.prepare("UPDATE sessions SET expires=? WHERE token=?").run(nearExpiry, token);
+      const me = () => fetch("http://127.0.0.1:14691/api/me", { headers });
+      assert.equal((await me()).headers.get("set-cookie"), null);
+      headers["X-FC-Active"] = "1";
+      const active = await me();
+      assert.equal(active.status, 200);
+      const updated = db.prepare("SELECT expires FROM sessions WHERE token=?").get(token);
+      if (rememberMe === true) {
+        assert.match(active.headers.get("set-cookie"), /Max-Age=1296000/);
+        assert.ok(updated.expires >= before + seconds * 1000);
+        assert.equal((await me()).headers.get("set-cookie"), null);
+        db.prepare("UPDATE sessions SET expires=0 WHERE token=?").run(token);
+        assert.equal((await me()).status, 401);
+        db.prepare("UPDATE sessions SET expires=? WHERE token=?").run(nearExpiry, token);
+      } else {
+        assert.equal(active.headers.get("set-cookie"), null);
+        assert.equal(updated.expires, nearExpiry);
+      }
       const logout = await call("/logout", {}, cookie.split(";")[0]);
       assert.equal(logout.status, 200);
       assert.equal(

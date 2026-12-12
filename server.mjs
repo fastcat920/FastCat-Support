@@ -125,6 +125,19 @@ if (
     "ALTER TABLE visitors ADD COLUMN profile_revision INTEGER NOT NULL DEFAULT 0",
   );
 migrateService(db);
+db.exec(`
+  CREATE TRIGGER IF NOT EXISTS inbox_visitor AFTER INSERT ON messages
+  WHEN NEW.role='visitor' BEGIN
+    UPDATE conversations SET status='open',revision=revision+1
+      WHERE id=NEW.conversation_id AND status='pending';
+  END;
+  CREATE TRIGGER IF NOT EXISTS inbox_staff AFTER INSERT ON messages
+  WHEN NEW.role='agent' AND coalesce(NEW.source,'manual') IN ('manual','telegram') BEGIN
+    UPDATE conversations SET status='pending',automation_mode='human',handoff_pending=0,
+      handoff_reason='',revision=revision+1 WHERE id=NEW.conversation_id AND status!='closed';
+    DELETE FROM platform_ai_waits WHERE conversation_id=NEW.conversation_id;
+  END;
+`);
 migrateMedia(db);
 migrateProviders(db);
 migrateRetrieval(db);
@@ -133,6 +146,24 @@ migrateReceipts(db);
 migrateKnowledgeJobs(db);
 migrateChannels(db);
 migrateTelegram(db);
+const rememberedSeconds = 15 * 86400;
+if (!db.prepare("PRAGMA table_info(sessions)").all().some(column => column.name === "remembered")) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec("ALTER TABLE sessions ADD COLUMN remembered INTEGER NOT NULL DEFAULT 0");
+    // Only old sessions with more than 24 hours left are unambiguously remembered.
+    const now = Date.now();
+    db.prepare("UPDATE sessions SET remembered=1, expires=min(expires,?) WHERE expires>?")
+      .run(now + rememberedSeconds * 1000, now + 86400000);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+function sessionCookie(token, seconds) {
+  return `fc_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${process.env.COOKIE_SECURE === "1" ? "; Secure" : ""}`;
+}
 const presence = createPresence(db);
 const visitorSessions = createVisitorSessions(db);
 const limit = createLimiter();
@@ -230,6 +261,19 @@ setInterval(() => {
       } catch {}
     });
 }, 5000).unref();
+// Automatic closing is opt-in and limited to idle conversations last answered by AI.
+const idleMinutes = Number(process.env.AI_IDLE_CLOSE_MINUTES);
+if (Number.isSafeInteger(idleMinutes) && idleMinutes > 0 && idleMinutes <= 525600) {
+  setInterval(() => {
+    const cutoff = new Date(Date.now() - idleMinutes * 60000).toISOString();
+    const closed = db.prepare(`UPDATE conversations SET status='closed',revision=revision+1
+      WHERE automation_mode='ai' AND status='open' AND updated<?
+      AND (SELECT source FROM messages WHERE conversation_id=conversations.id ORDER BY rowid DESC LIMIT 1)='ai'
+      AND NOT EXISTS(SELECT 1 FROM auto_runs WHERE conversation_id=conversations.id AND status IN ('queued','running'))
+      RETURNING id`).all(cutoff);
+    for (const row of closed) broadcast(row.id);
+  }, 60000).unref();
+}
 const peers = new Set();
 const visitorPeers = new Map();
 const peerUsers = new Map();
@@ -515,18 +559,16 @@ const server = http.createServer(async (req, res) => {
           return send(res, 401, { error: "邮箱或密码错误" });
       }
       const lifetime =
-        p === "/api/login" && b.rememberMe === true ? 30 * 86400 : 86400;
+        p === "/api/login" && b.rememberMe === true ? rememberedSeconds : 86400;
       const token = randomBytes(32).toString("hex");
-      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+      db.prepare("INSERT INTO sessions(token,user_id,expires,remembered) VALUES(?,?,?,?)").run(
         token,
         u.id,
         Date.now() + lifetime * 1000,
+        Number(lifetime === rememberedSeconds),
       );
       presence.touch(u.id, token);
-      res.setHeader(
-        "Set-Cookie",
-        `fc_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${lifetime}${process.env.COOKIE_SECURE === "1" ? "; Secure" : ""}`,
-      );
+      res.setHeader("Set-Cookie", sessionCookie(token, lifetime));
       return send(res, 200, {
         id: u.id,
         name: u.name,
@@ -771,6 +813,15 @@ const server = http.createServer(async (req, res) => {
       const staffToken = (req.headers.cookie || "").match(
         /(?:^|;\s*)fc_session=([^;]+)/,
       )?.[1];
+      if (p !== "/api/logout" && req.headers["x-fc-active"] === "1") {
+        const now = Date.now();
+        const expiry = now + rememberedSeconds * 1000;
+        const renewed = db.prepare(
+          "UPDATE sessions SET expires=? WHERE token=? AND remembered=1 AND expires>? AND expires<?",
+        ).run(expiry, staffToken, now, expiry - 60000);
+        if (renewed.changes)
+          res.setHeader("Set-Cookie", sessionCookie(staffToken, rememberedSeconds));
+      }
       if (p !== "/api/logout") presence.touch(u.id, staffToken);
       if (p === "/api/presence/heartbeat" && method === "POST")
         return send(res, 200, { ok: true });
