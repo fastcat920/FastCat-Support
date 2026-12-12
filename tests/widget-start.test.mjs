@@ -66,3 +66,23 @@ test("manual, invalid email and silent parent retain the email form", ()=>{
   f.expire();
   assert.ok(f.form());
 });
+
+test("avatar updates during start and profile sync are delivered in order", async () => {
+  const f = fixture(visitor);
+  const update = name => ({...visitor, profile:{custom:{avatar_url:"https://app.example.com/"+name}}});
+  f.ctx.hostVisitor = update("first");
+  f.requests[0].resolve({id:"chat"});
+  await new Promise(setImmediate);
+  assert.equal(f.requests[1].data.profile.custom.avatar_url, update("first").profile.custom.avatar_url);
+  f.ctx.hostVisitor = update("next");
+  await f.ctx.syncHostVisitor();
+  assert.equal(f.requests.length,2);
+  f.requests[1].resolve({});
+  await new Promise(setImmediate);
+  assert.equal(f.requests[2].data.id,"chat");
+  assert.equal(f.requests[2].data.profile.custom.avatar_url, update("next").profile.custom.avatar_url);
+  f.requests[2].resolve({});
+  await new Promise(setImmediate);
+  await f.ctx.syncHostVisitor();
+  assert.equal(f.requests.length,3);
+});

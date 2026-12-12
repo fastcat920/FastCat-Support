@@ -548,3 +548,23 @@ test("visitor avatar reaches staff list, conversation and customer record", asyn
   const page = await fetch(base + "/");
   assert.match(page.headers.get("content-security-policy"), /img-src [^;]*https:\/\/cravatar.cn/);
 });
+
+test("existing web conversation accepts a changed panel avatar and returns it in the paged inbox", async () => {
+  const web = (await call("/access/channels")).data.find(c=>c.type==="web");
+  const origin = "https://board.example.test";
+  const config = await call("/access/channels/"+web.id,"PUT",{...web,origins:[origin],expectedRevision:web.revision});
+  assert.equal(config.status,200);
+  const guest = await visitor("avatar-change");
+  const photo = origin+"/api/v1/guest/avatar/"+"a".repeat(32)+".webp";
+  const response = await fetch(base+"/api/widget/profile",{
+    method:"POST",headers:{"Content-Type":"application/json", Authorization:"Bearer "+guest.token},
+    body:JSON.stringify({id:guest.id,profile:{custom:{avatar_url:photo}}})
+  });
+  assert.equal(response.status,200);
+  const list = (await call("/conversations?paged=1")).data.items;
+  assert.equal(list.find(item=>item.id===guest.id)?.avatarUrl,photo);
+  const detail = (await call("/conversations/"+guest.id)).data.conversation;
+  assert.equal(detail.avatarUrl,photo);
+  const page = await fetch(base+"/");
+  assert.ok(page.headers.get("content-security-policy").includes(origin));
+});

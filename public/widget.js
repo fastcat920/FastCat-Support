@@ -123,13 +123,7 @@ window.addEventListener("message", (event) => {
     const input = root.querySelector("#email");
     if (input && !input.value && typeof hostVisitor.email === "string")
       input.value = hostVisitor.email;
-    const current = JSON.stringify(hostVisitor);
-    if (session && Object.keys(hostVisitor).length && current !== lastVisitor) {
-      lastVisitor = current;
-      api("/profile", "POST", { ...hostVisitor, id: session.id }).catch(() => {
-        if (lastVisitor === current) lastVisitor = "";
-      });
-    }
+    void syncHostVisitor();
   }
   if (!session && !opening) showEntry();
   hostAppearance = {
@@ -343,6 +337,28 @@ function showOpening() {
     ? "Opening conversation…" : "正在进入会话…";
 }
 
+let syncingVisitor = false;
+async function syncHostVisitor() {
+  if (syncingVisitor || !session) return;
+  syncingVisitor = true;
+  try {
+    while (session && Object.keys(hostVisitor).length) {
+      const current = JSON.stringify(hostVisitor);
+      if (current === lastVisitor) break;
+      const target = session;
+      try {
+        await api("/profile", "POST", { ...hostVisitor, id: target.id });
+      } catch {
+        if (current === JSON.stringify(hostVisitor)) break;
+        continue;
+      }
+      if (session === target) lastVisitor = current;
+    }
+  } finally {
+    syncingVisitor = false;
+  }
+}
+
 async function openConversation(email) {
   if (opening || session) return;
   opening = true;
@@ -358,6 +374,7 @@ async function openConversation(email) {
     opening = false;
   }
   lastVisitor = JSON.stringify(visitor);
+  void syncHostVisitor();
   try { sessionStorage.setItem(storageKey, JSON.stringify(session)); } catch {}
   chat();
 }

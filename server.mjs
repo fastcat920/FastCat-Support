@@ -611,6 +611,7 @@ const server = http.createServer(async (req, res) => {
             JSON.stringify(identity.profile),
             existing.visitor_id,
           );
+          broadcast(existing.id);
           return send(res, 200, {
             id: existing.id,
             token: existing.token,
