@@ -1,3 +1,4 @@
+import { renderMessage } from "./message-renderer.js";
 import { widgetChatMarkup } from "./widget-chat-markup.js";
 import { resolveAppearance, applyAppearance } from "./appearance.js";
 import { setLanguage, observeLanguage } from "./i18n.js";
@@ -10,10 +11,7 @@ document.querySelector("#widget-sound").disabled = true;
 document.querySelector("#upload-file").disabled = true;
 const messages = root.querySelector("#messages");
 const welcome = document.createElement("div");
-welcome.className = "message";
-const bubble = document.createElement("div");
-bubble.className = "bubble";
-welcome.append(bubble);
+welcome.className = "conversation-event";
 const sample = document.createElement("div");
 sample.className = "message agent";
 sample.innerHTML = '<div class="bubble">你好，我想咨询一个问题</div>';
@@ -57,9 +55,10 @@ window.addEventListener("message", (event) => {
     (appearance.language === "en" ? value.titleEn : value.titleZh) ||
     value.title ||
     "";
-  bubble.textContent =
+  const welcomeText =
     (appearance.language === "en" ? value.welcomeMessageEn : value.welcomeMessageZh) || value.welcomeMessage || "";
-  welcome.hidden = !bubble.textContent;
+  welcome.hidden = !welcomeText;
+  welcome.innerHTML = renderMessage(welcomeText);
   document.querySelector(".widget-logo")?.remove();
   if (
     typeof value.logoUrl === "string" &&

@@ -73,10 +73,8 @@ function updateAppearance() {
   const notice = root.querySelector(".error");
   if (notice?.textContent && notice.dataset.error) error(notice.dataset.error);
   for (const node of document.querySelectorAll("[data-welcome]")) {
-    node.textContent =
-      (appearance.language === "en"
-        ? appearanceConfig.welcomeMessageEn
-        : appearanceConfig.welcomeMessageZh) || node.textContent;
+    const text = appearance.language === "en" ? appearanceConfig.welcomeMessageEn : appearanceConfig.welcomeMessageZh;
+    if (text) node.innerHTML = renderMessage(text);
   }
   const title =
     appearance.language === "en"
@@ -90,7 +88,10 @@ observeLanguage();
 updateAppearance();
 systemTheme.addEventListener("change", updateAppearance);
 window.addEventListener("languagechange", updateAppearance);
-let parentOrigin;
+let parentOrigin, hostWait;
+let hostReady = parent === window || !!suppliedEmail;
+let opening = false, autoFailed = false;
+
 try {
   parentOrigin = new URL(document.referrer).origin;
 } catch {}
@@ -103,6 +104,8 @@ window.addEventListener("message", (event) => {
     event.data?.type !== "fastcat:appearance"
   )
     return;
+  hostReady = true;
+  clearTimeout(hostWait);
   const value = event.data;
   if (value.opened === true && !hostOpened) {
     followLatest = true;
@@ -128,7 +131,7 @@ window.addEventListener("message", (event) => {
       });
     }
   }
-  maybeStartConversation();
+  if (!session && !opening) showEntry();
   hostAppearance = {
     language:
       typeof value.language === "string"
@@ -285,11 +288,12 @@ async function api(path, method = "GET", data) {
       "Content-Type": "application/json",
       ...(current ? { Authorization: "Bearer " + current.token } : {}),
     },
+    ...(path === "/start" ? { signal: AbortSignal.timeout(15000) } : {}),
     ...(data ? { body: JSON.stringify(data) } : {}),
   });
   const d = await response.json();
   if (!response.ok) {
-    if (response.status === 403 && session?.id === current?.id) {
+    if (response.status === 403 && current && session?.id === current.id) {
       sessionStorage.removeItem(storageKey);
       session = null;
       start();
@@ -305,13 +309,57 @@ function error(message) {
   el.textContent = localizedError(message, document.documentElement.lang);
 }
 
-function maybeStartConversation() {
-  const form = root.querySelector("form.start");
-  if (!form || session || hostVisitor.autoStart !== true) return;
-  const input = form.querySelector("#email");
-  const button = form.querySelector("button");
-  if (button.disabled || !input?.value || !form.checkValidity()) return;
-  form.requestSubmit(button);
+function showEntry() {
+  if (session || opening ||
+      new URL(location.href).searchParams.has("sdkBootstrap")) return;
+  const existing = root.querySelector("form.start");
+  const email = typeof hostVisitor.email === "string" ? hostVisitor.email.trim() : "";
+  if (!autoFailed && hostVisitor.autoStart === true && email && email.length <= 254) {
+    const input = document.createElement("input");
+    input.type = "email";
+    input.value = email;
+    if (input.checkValidity() && input.value) {
+      showOpening();
+      void openConversation(input.value);
+      return;
+    }
+  }
+  if (existing) return;
+  if (!hostReady) {
+    showOpening();
+    clearTimeout(hostWait);
+    hostWait = setTimeout(() => {
+      hostReady = true;
+      showEntry();
+    }, 1200);
+    return;
+  }
+  showEmailForm(email);
+}
+
+function showOpening() {
+  root.innerHTML = '<p class="muted" role="status" style="text-align:center;padding:30px"></p>';
+  root.firstChild.textContent = document.documentElement.lang.startsWith("en")
+    ? "Opening conversation…" : "正在进入会话…";
+}
+
+async function openConversation(email) {
+  if (opening || session) return;
+  opening = true;
+  const visitor = hostVisitor;
+  try {
+    session = await api("/start", "POST", { ...visitor, email });
+  } catch (err) {
+    autoFailed = true;
+    showEmailForm(email);
+    error(err.message);
+    return;
+  } finally {
+    opening = false;
+  }
+  lastVisitor = JSON.stringify(visitor);
+  try { sessionStorage.setItem(storageKey, JSON.stringify(session)); } catch {}
+  chat();
 }
 
 function start() {
@@ -322,28 +370,20 @@ function start() {
   media.clear();
   requestIds.clear();
   document.querySelector("#widget-service-status").textContent = "";
+  showEntry();
+}
+
+function showEmailForm(email) {
   root.innerHTML =
     '<form class="start"><h2>开始一段对话</h2><p class="muted">留下邮箱，我们会尽快回复你。</p><div class="field"><label for="email">邮箱</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="请输入邮箱"></div><p class="error" role="alert"></p><button class="primary">开始咨询 →</button></form>';
-  if (typeof hostVisitor.email === "string")
-    root.querySelector("#email").value = hostVisitor.email;
-  root.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault();
-    const button = e.submitter;
-    button.disabled = true;
-    try {
-      session = await api("/start", "POST", {
-        ...hostVisitor,
-        ...Object.fromEntries(new FormData(e.target)),
-      });
-      lastVisitor = JSON.stringify(hostVisitor);
-      sessionStorage.setItem(storageKey, JSON.stringify(session));
-      chat();
-    } catch (err) {
-      error(err.message);
-      button.disabled = false;
-    }
+  const form = root.querySelector("form.start");
+  const input = form.querySelector("#email");
+  input.value = email;
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    form.querySelector("button").disabled = true;
+    void openConversation(input.value);
   };
-  maybeStartConversation();
 }
 function chat() {
   followLatest = true;
@@ -440,7 +480,7 @@ async function refresh() {
         (x) =>
           !knownMessages.has(x.id) &&
           x.role !== "visitor" &&
-          x.source !== "system",
+          !["system", "welcome"].includes(x.source),
       )
     )
       messageSound.play();
@@ -450,7 +490,7 @@ async function refresh() {
         if (record?.preview) URL.revokeObjectURL(record.preview);
         directMessages.delete(message.client_id);
       }
-    const newReply = knownMessages && m.some(x => !knownMessages.has(x.id) && x.role !== "visitor" && x.source !== "system");
+    const newReply = knownMessages && m.some(x => !knownMessages.has(x.id) && x.role !== "visitor" && !["system", "welcome"].includes(x.source));
     knownMessages = new Set(m.map((x) => x.id));
     if (json !== last) {
       last = json;
@@ -458,9 +498,12 @@ async function refresh() {
       if (el) {
         el.innerHTML =
           withMessageDays(
-            m,
+            m.map(x => x.source === "welcome" ? {
+              ...x, body: (document.documentElement.lang.startsWith("en")
+                ? appearanceConfig.welcomeMessageEn : appearanceConfig.welcomeMessageZh) || x.body,
+            } : x),
             (x) =>
-              `<div class="message ${x.role === "visitor" ? "agent" : "with-sender-avatar"}">${x.role !== "visitor" ? `<span class="sender-avatar">${x.senderAvatar ? `<img src="${E(x.senderAvatar)}" alt="客服头像">` : x.source === "ai" ? "✧" : ["system", "welcome"].includes(x.source) ? "·" : E((x.senderName || "客服").slice(0, 1))}</span><div class="sender-name">${x.source === "ai" ? "AI 助手" : ["system", "welcome"].includes(x.source) ? "系统" : E(x.senderName || "客服")}</div>` : ""}<div class="message-line"><div class="bubble ${x.attachment ? "attachment-bubble" : ""}"><div class="bubble-content" ${x.source === "welcome" ? "data-welcome" : ""}>${x.attachment ? media.render(x.attachment) : renderMessage(x.source === "welcome" ? (document.documentElement.lang.startsWith("en") ? appearanceConfig.welcomeMessageEn : appearanceConfig.welcomeMessageZh) || x.body : x.body, { plain: x.role === "visitor" })}</div><span class="message-time">${new Date(x.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}${x.role === "visitor" ? " " + receiptMarkup(x.seq, d.receipts) : ""}</span></div></div></div>`,
+              `<div class="message ${x.role === "visitor" ? "agent" : "with-sender-avatar"}">${x.role !== "visitor" ? `<span class="sender-avatar">${x.senderAvatar ? `<img src="${E(x.senderAvatar)}" alt="客服头像">` : x.source === "ai" ? "✧" : ["system", "welcome"].includes(x.source) ? "·" : E((x.senderName || "客服").slice(0, 1))}</span><div class="sender-name">${x.source === "ai" ? "AI 助手" : ["system", "welcome"].includes(x.source) ? "系统" : E(x.senderName || "客服")}</div>` : ""}<div class="message-line"><div class="bubble ${x.attachment ? "attachment-bubble" : ""}"><div class="bubble-content">${x.attachment ? media.render(x.attachment) : renderMessage(x.body, { plain: x.role === "visitor" })}</div><span class="message-time">${new Date(x.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}${x.role === "visitor" ? " " + receiptMarkup(x.seq, d.receipts) : ""}</span></div></div></div>`,
           ) +
           (a.typing
             ? `<div class="message with-sender-avatar"><span class="sender-avatar">${a.aiAvatar ? `<img src="${E(a.aiAvatar)}" alt="AI客服头像">` : "✧"}</span><div class="sender-name">AI 助手</div><div class="message-line"><div class="bubble ai-stream">${E(a.draft || "正在思考…")}<span class="typing-dot"></span></div></div></div>`

@@ -40,6 +40,6 @@ test("system events keep date grouping, escape text and bypass bubble rendering"
   const html = withMessageDays(messages, m => `<p>${m.source}</p>`);
   assert.equal((html.match(/role="separator"/g) || []).length, 1);
   assert.match(html, /conversation-event.*已转接 &lt;script&gt;/);
-  assert.doesNotMatch(html, /<script>|<p>system/);
-  assert.match(html, /<p>ai<\/p><p>manual<\/p><p>welcome<\/p>/);
+  assert.doesNotMatch(html, /<script>|<p>system|<p>welcome/);
+  assert.match(html, /<p>ai<\/p><p>manual<\/p><div class="conversation-event" data-welcome>/);
 });
